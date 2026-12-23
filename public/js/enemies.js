@@ -6,11 +6,11 @@ import { neutralPose, drawRigOutlined } from './rig.js';
 
 export const ENEMY_TYPES = {
   // klein, gedrungen: wie ein Gumba – einmal draufspringen
-  mummy: { rig: 'mummy', w: 0.95, h: 1.05, spriteH: 1.42, speed: 1.45, hp: 1, angrySpeed: 1.45, score: 1 },
+  mummy: { name: 'Mumie', rig: 'mummy', w: 0.95, h: 1.05, spriteH: 1.42, speed: 1.45, hp: 1, angrySpeed: 1.45, score: 1 },
   // gross, schlaksig: zweimal draufspringen, nach dem ersten Treffer wird sie schnell
-  mummyTall: { rig: 'mummy_tall', w: 0.8, h: 2.15, spriteH: 2.75, speed: 1.05, hp: 2, angrySpeed: 2.7, score: 2 },
+  mummyTall: { name: 'Große Mumie', rig: 'mummy_tall', w: 0.8, h: 2.15, spriteH: 2.75, speed: 1.05, hp: 2, angrySpeed: 2.7, score: 2 },
   // Geister-Mumie: schwebt hin und her (auch ueber Abgruende) – einmal draufspringen
-  ghost: { rig: 'mummy', w: 0.95, h: 1.0, spriteH: 1.42, speed: 1.7, hp: 1, angrySpeed: 1.7, score: 1, fly: true },
+  ghost: { name: 'Geist', rig: 'mummy', w: 0.95, h: 1.0, spriteH: 1.42, speed: 1.7, hp: 1, angrySpeed: 1.7, score: 1, fly: true },
 };
 
 // Laufstrecke einer Mumie aus dem Level bestimmen

@@ -5,6 +5,7 @@ import { T } from './level.js';
 import { createAnimState, updateAnim, onLand, onJump } from './anim.js';
 
 const EPS = 0.001;
+const DASH_CD = 0.42, FIRE_CD = 0.32, MAX_FIREBALLS = 2;
 
 export class Player {
   constructor(id, charId, name, local = true) {
@@ -16,7 +17,10 @@ export class Player {
     this.anim = createAnimState();
     this.reset(0, 0);
     this.coins = 0;
+    this.gems = 0;
     this.deaths = 0;
+    // wie oft welche Faehigkeit gelungen ist (fuer die Hinweise)
+    this.stats = { airJump: 0, glide: 0, dash: 0, airDash: 0, crack: 0, mega: 0, burn: 0, fireHit: 0 };
   }
 
   reset(x, y) {
@@ -154,7 +158,7 @@ export class Player {
       this.vy += g * dt;
       let maxFall = PHYS.maxFall;
       if (this.charId === 'air' && this.vy > 0 && (inp.jump || inp.ability) && this.flipT <= 0) {
-        this.gliding = true;
+        this.gliding = true; this.stats.glide += dt;
         maxFall = 2.6;
         if (this.vy > maxFall) this.vy = Math.max(maxFall, this.vy - 80 * dt);
       }
@@ -204,7 +208,25 @@ export class Player {
     if (!this.noAnim) updateAnim(this.anim, this, dt, game.time);
   }
 
+  // Ist die Faehigkeit gerade benutzbar? Eingabe und Anzeige fragen beide hier nach.
+  // fill = 0..1 (Ladestand)
+  abilityState(game) {
+    let ready = true, fill = 1;
+    if (this.charId === 'air') { ready = this.airJumps > 0; fill = ready ? 1 : 0; }
+    else if (this.charId === 'water') {
+      const free = this.onGround || this.dashReady;      // in der Luft nur einmal bis zur Landung
+      ready = free && this.dashCd <= 0; fill = free ? 1 - this.dashCd / DASH_CD : 0;
+    } else if (this.charId === 'earth') { ready = !this.pound; fill = ready ? 1 : 0; }
+    else if (this.charId === 'fire') {
+      const free = game.countFireballs(this.id) < MAX_FIREBALLS;
+      ready = free && this.fireCd <= 0; fill = free ? 1 - this.fireCd / FIRE_CD : 0;
+    }
+    if (this.dead || this.finished) { ready = false; fill = 0; }
+    return { ready, fill };
+  }
+
   _airJump(game) {
+    this.stats.airJump++;
     this.vy = -PHYS.jumpV * 0.92;
     this.airJumps--;
     this.jumpBuf = 0; this.jumping = true;
@@ -228,13 +250,14 @@ export class Player {
       if (!this.onGround && this.coyote <= 0 && this.airJumps > 0) this._airJump(game);
       else if (this.onGround || this.coyote > 0) this.jumpBuf = PHYS.jumpBuffer;
     } else if (c === 'water') {
-      if (this.dashCd <= 0 && (this.onGround || this.dashReady)) {
+      if (this.abilityState(game).ready) {
+        this.stats.dash++; if (!this.onGround) this.stats.airDash++;
         const dir = inp.axis !== 0 ? Math.sign(inp.axis) : this.facing;
         this.facing = dir;
         this.dashT = 0.19;
         this.vx = dir * 21;
         this.vy = 0;
-        this.dashCd = 0.42;
+        this.dashCd = DASH_CD;
         if (!this.onGround) this.dashReady = false;
         this.pound = null;
         game.fx.splash(this.x, this.y - 0.7, dir);
@@ -242,7 +265,7 @@ export class Player {
         game.netFx({ k: 'splash', x: this.x, y: this.y - 0.7, d: dir });
       }
     } else if (c === 'earth') {
-      if (!this.pound) {
+      if (this.abilityState(game).ready) {
         if (this.onGround) { this.vy = -9; this.onGround = false; this.jumping = false; this.ride = null; }
         this.pound = 'windup';
         this.poundT = 0.13;
@@ -250,8 +273,8 @@ export class Player {
         game.sfx('poundStart');
       }
     } else if (c === 'fire') {
-      if (this.fireCd <= 0 && game.countFireballs(this.id) < 2) {
-        this.fireCd = 0.32;
+      if (this.abilityState(game).ready) {
+        this.fireCd = FIRE_CD;
         this.throwT = 0.18;
         game.spawnFireball(this, this.x + this.facing * 0.55, this.y - 1.0, this.facing * 13 + this.vx * 0.35, -3);
         game.sfx('fire');
@@ -272,6 +295,7 @@ export class Player {
       if (lv.get(tx, ty) === T.CRACKED) cells.push([tx, ty]);
     }
     if (cells.length) {
+      this.stats.crack++;
       game.breakBlocks(cells, true);
       this.onGround = false;
       this.pound = 'slam';
@@ -389,6 +413,7 @@ export class Player {
       const top = sp.y + 0.35;
       if (this.y >= top - 0.05 && this.y <= sp.y + 1.0 && (this.vy >= 0)) {
         const mega = this.pound === 'slam';
+        if (mega) this.stats.mega++;
         this.vy = -(mega ? PHYS.springPoundV : PHYS.springV);
         this.y = top - 0.01;
         this.onGround = false; this.jumping = false; this.pound = null; this.ride = null;

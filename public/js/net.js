@@ -3,6 +3,7 @@
 //  2) Ohne Server (z.B. GitHub Pages): Peer-to-Peer per WebRTC (PeerJS).
 //     Das Geraet des Gastgebers verwaltet dann den Raum selbst.
 import { Room, makeCode } from './room.js';
+import { WORLD1 } from './levels/world1.js';
 
 const PEER_PREFIX = 'elementos-w1-';
 
@@ -95,7 +96,7 @@ export class Net {
       const code = makeCode();
       try {
         this.peer = await this._openPeer(PEER_PREFIX + code);
-        this.roomObj = new Room(code, () => performance.now());
+        this.roomObj = new Room(code, () => performance.now(), WORLD1.maps.length);
         break;
       } catch (e) {
         if (e && e.type === 'unavailable-id' && tries++ < 5) continue;

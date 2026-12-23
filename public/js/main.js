@@ -15,6 +15,8 @@ import { load, save, setUrl } from './storage.js';
 import { levelProgress, recordRun, recordGem, unlockedCount, levelInfo, worldGems } from './progress.js';
 import { WorldMap, THEMES } from './worldmap.js';
 import { elementIcon } from './visual-pilot.js';
+import { Coach } from './hints.js';
+import { Finale } from './finale.js';
 
 const $ = (s) => document.querySelector(s);
 const canvas = $('#game');
@@ -23,12 +25,15 @@ const isTouch = matchMedia('(pointer: coarse)').matches || 'ontouchstart' in win
 
 const WORLD = WORLD1;
 const worldMap = new WorldMap(WORLD);
+const LAST = WORLD.maps.length - 1;
+const coach = new Coach();
 const state = {
   screen: 'title',
   mode: 'solo',          // solo | host | join
   charId: load('ew-char', 'air'),
   name: load('ew-name', ''),
   game: null,
+  finale: null,          // { scene, next } solange der Welt-Abschluss laeuft
   demo: null,
   net: null,
   lobby: null,
@@ -40,8 +45,9 @@ const state = {
 function show(id) {
   for (const s of document.querySelectorAll('.screen')) s.classList.toggle('hidden', s.id !== id);
   state.screen = id;
+  if (id !== 'scr-finale') state.finale = null;
 }
-function hideScreens() { for (const s of document.querySelectorAll('.screen')) s.classList.add('hidden'); state.screen = null; }
+function hideScreens() { state.finale = null; for (const s of document.querySelectorAll('.screen')) s.classList.add('hidden'); state.screen = null; }
 function fmtTime(t) {
   const m = Math.floor(t / 60), s = Math.floor(t % 60), d = Math.floor((t * 10) % 10);
   return `${m}:${String(s).padStart(2, '0')}.${d}`;
@@ -110,11 +116,11 @@ function drawPreviews(time) {
   }
 }
 const mapAnims = {};
-function drawMapChar(ctx, charId, x, y, h, time) {
+function drawMapChar(ctx, charId, x, y, h, time, mode = 'idle') {
   const rig = rigs[charId];
   if (!rig) return;
   const a = mapAnims[charId] || (mapAnims[charId] = createAnimState());
-  const { T } = targetPose(a, fakeState(charId, 'idle'), 0, time);
+  const { T } = targetPose(a, fakeState(charId, mode), 0, time);
   ctx.imageSmoothingEnabled = true;
   drawRigOutlined(ctx, rig, T, x, y, h, 1, time, CHARACTERS[charId].outline);
 }
@@ -130,7 +136,7 @@ function buildTitleChars() {
   const g = worldGems(WORLD), u = unlockedCount(WORLD);
   $('#title-progress').textContent = g.have || u > 1
     ? `Fortschritt: Level ${u}/${WORLD.maps.length} offen · ${g.have}/${g.total} Kristalle`
-    : 'Bis zu 4 Spieler – lade Freunde per Link oder Code ein.';
+    : 'Bis zu 4 Spieler. Lade Freunde per Link oder Code ein.';
 }
 
 function buildCharGrid(el, { onPick, selected }) {
@@ -247,6 +253,7 @@ function renderMapUi() {
   const i = state.mapIndex, def = WORLD.maps[i];
   const prog = levelProgress(def.id), info = levelInfo(def);
   const wg = worldGems(WORLD);
+  $('#btn-map-finale').classList.toggle('hidden', !levelProgress(WORLD.maps[LAST].id).done);
   $('#map-gems').textContent = `💎 ${wg.have}/${wg.total}`;
   $('#lv-num').textContent = `Level ${i + 1}`;
   $('#lv-theme').textContent = (THEMES[def.theme] || THEMES.day).label;
@@ -263,7 +270,7 @@ function renderMapUi() {
     play.disabled = !isHost() || !allChars;
     play.textContent = isHost() ? `Los! (${lob ? lob.players.length : 1}/4)` : 'Gastgeber startet …';
   } else { play.disabled = false; play.textContent = 'Los!'; }
-  $('#btn-map-back').textContent = online() ? '◀ Verlassen' : '◀ Menü';
+  $('#btn-map-back').textContent = online() ? 'Verlassen' : 'Menü';
   // Truppe
   $('#map-party').classList.toggle('hidden', !online());
   if (online() && state.lobby) {
@@ -275,7 +282,7 @@ function renderMapUi() {
       return `<div class="party-member" style="background:${ch.dark}"><span class="pm-ico" aria-label="${ch.element || 'Unbekannt'}">${elementIcon(p.charId)}</span><span class="pm-name">${esc(p.name)}</span>${tags ? `<span class="pm-tag">${tags}</span>` : ''}</div>`;
     });
     const free = 4 - lob.players.length;
-    if (free > 0) rows.push(`<div class="party-empty">+ ${free} ${free === 1 ? 'freier Platz' : 'freie Plätze'} – lade Freunde ein</div>`);
+    if (free > 0) rows.push(`<div class="party-empty">+ ${free} ${free === 1 ? 'freier Platz' : 'freie Plätze'}, lade Freunde ein</div>`);
     $('#party-list').innerHTML = rows.join('');
   }
   // Figurenwahl
@@ -289,7 +296,7 @@ function renderMapUi() {
     b.style.setProperty('--cc', ch.color);
     b.className = id === state.charId ? 'sel' : '';
     b.disabled = !!taken[id];
-    b.title = taken[id] ? `${ch.element} – gewählt von ${taken[id]}` : `${ch.element}: ${ch.ability}`;
+    b.title = taken[id] ? `${ch.element}, gewählt von ${taken[id]}` : `${ch.element}: ${ch.ability}`;
     b.innerHTML = `<span class="ci">${elementIcon(id)}</span><span class="cl">${ch.element}</span>`;
     b.onclick = () => pickChar(id);
     box.appendChild(b);
@@ -349,7 +356,7 @@ async function connectOnline() {
   } catch (e) {
     btn.disabled = false; btn.textContent = label;
     message('Keine Verbindung', window.__EW_PREVIEW
-      ? 'In dieser Vorschau gibt es nur den Einzelspieler-Modus. Für Mehrspieler das Spiel über GitHub Pages oder den Spiel-Server öffnen – siehe README.'
+      ? 'In dieser Vorschau gibt es nur den Einzelspieler-Modus. Für Mehrspieler das Spiel über GitHub Pages oder den Spiel-Server öffnen (siehe README).'
       : (e && e.message) || 'Verbindung fehlgeschlagen.');
     net.close();
     return;
@@ -397,7 +404,8 @@ function onLobby(m) {
 
 function onNetStart(m) {
   const players = m.players.filter(p => p.charId);
-  state.mapIndex = m.map | 0;
+  if (!WORLD.maps[m.map]) { message('Hinweis', 'Dieses Level kennt dein Spiel noch nicht. Bitte die Seite neu laden.', () => goTitle()); return; }
+  state.mapIndex = m.map;
   startGame({ net: state.net, players, myId: state.net.id, events: m.events || [], map: state.mapIndex });
 }
 
@@ -418,7 +426,9 @@ async function startGame({ net, players, myId, events = [], map = 0 }) {
     onHud: () => updateHud(),
   });
   game.onToast = toast;
-  game.onGem = (g) => recordGem(levelDef.id, g.id);
+  const found = new Set();        // in diesem Lauf zum ersten Mal gefunden
+  game.run = { found, newBest: false, firstTime: false, firstDone: false, finaleShown: false };
+  game.onGem = (g) => { if (recordGem(levelDef.id, g.id)) found.add(g.id); };
   for (const p of players) if (p.id !== myId) game.addRemote(p.id, p.charId, p.name);
   state.game = game;
   game.paused = true;     // erst nach dem Laden laufen lassen (Stoppuhr, Steuerung)
@@ -466,9 +476,33 @@ function setupHud(game) {
     d.dataset.id = g.id;
     gems.appendChild(d);
   }
-  $('#pause-help').innerHTML = `<b>${elementIcon(game.me.charId)} ${ch.element}: ${ch.ability}</b><br>${ch.abilityHint}<br>Mumien: von oben draufspringen! Die große Mumie braucht zwei Sprünge.<br><span class="small">Tastatur: ←/→ laufen · Shift rennen · Leertaste springen · E Fähigkeit</span>`;
+  $('#pause-help').innerHTML = `<b>${elementIcon(game.me.charId)} ${ch.element}: ${ch.ability}</b><br>${ch.abilityHint}<br>Mumien: von oben draufspringen! Die große Mumie braucht zwei Sprünge.<br><span class="small">Tastatur: Pfeiltasten laufen · Shift rennen · Leertaste springen · E Fähigkeit</span>`;
   hudCache = {};
   updateHud();
+}
+
+// Ladestand der Faehigkeit und Hinweis: jedes Bild, aber nur bei Aenderung ins DOM
+function updateLive(g) {
+  const a = g.me.abilityState(g), fill = Math.round(a.fill * 20) / 20;
+  if (hudCache.ready !== a.ready || hudCache.fill !== fill) {
+    hudCache.ready = a.ready; hudCache.fill = fill;
+    for (const el of [$('.hud-ability'), $('#btn-ability')]) { el.classList.toggle('wait', !a.ready); el.style.setProperty('--fill', fill); }
+  }
+  const h = state.screen || g.paused ? null : coach.update(g.level.id, g.me);
+  const touch = input.device ? input.device === 'touch' : isTouch;
+  const key = h ? h.id + (touch ? ':t' : ':k') : '';
+  if (hudCache.hint === key) return;
+  hudCache.hint = key;
+  g.hintAt = h && h.at ? h.at : null;
+  $('#btn-jump').classList.toggle('call', !!h && h.key === 'jump');
+  $('#btn-ability').classList.toggle('call', !!h && h.key === 'ability');
+  const el = $('#hint');
+  el.classList.toggle('show', !!h);
+  if (!h) return;
+  const cap = touch
+    ? `<span class="cap round">${h.key === 'jump' ? '⤒' : elementIcon(g.me.charId)}</span>`
+    : `<span class="cap">${h.key === 'jump' ? 'Leertaste' : 'E'}</span>`;
+  el.innerHTML = `${cap}<span>${h.text}</span>`;
 }
 
 let hudCache = {};
@@ -490,13 +524,26 @@ function showResults(res) {
   $('#scr-wait').classList.add('hidden');
   const def = WORLD.maps[state.mapIndex];
   const unlockedBefore = unlockedCount(WORLD);
-  const { fresh, newBest } = recordRun(def.id, { finished: g.me.finished, time: res.time, coins: res.coins, gemIds: res.gemIds });
+  const r = recordRun(def.id, { finished: g.me.finished, time: res.time, coins: res.coins, gemIds: res.gemIds, freshIds: [...g.run.found] });
+  // Das Ergebnis kann zweimal kommen (selbst im Ziel, spaeter die ganze Truppe): Erfolge behalten
+  const run = g.run;
+  for (const id of r.fresh) run.found.add(id);
+  for (const k of ['newBest', 'firstTime', 'firstDone']) run[k] = run[k] || r[k];
   const unlockedNow = unlockedCount(WORLD);
   if (online() && unlockedNow > unlockedBefore) state.net.send({ type: 'prog', unlocked: unlockedNow });
+  const open = () => renderResults(g, def, res);
+  if (state.mapIndex === LAST && run.firstDone && !run.finaleShown) { run.finaleShown = true; openFinale(open, 'Zum Ergebnis'); }
+  else if (state.finale) state.finale.next = open;
+  else open();
+}
+
+function renderResults(g, def, res) {
+  const run = g.run;
+  $('#hud').classList.remove('hidden');
   show('scr-results');
-  $('#res-title').textContent = `Level ${state.mapIndex + 1} geschafft! 🎉`;
+  $('#res-title').textContent = `Level ${state.mapIndex + 1} geschafft!`;
   $('#res-stats').innerHTML = `
-    <div class="res-stat">Zeit<b>${fmtTime(res.time)}${newBest ? ' ⭐' : ''}</b></div>
+    <div class="res-stat">Zeit<b>${fmtTime(res.time)}${run.newBest ? ' ⭐' : ''}</b>${timeNote(run, def)}</div>
     <div class="res-stat">Münzen<b>${res.coins}/${res.totalCoins}</b></div>
     <div class="res-stat">Mumien<b>${res.enemies}/${res.totalEnemies}</b></div>`;
   const prog = levelProgress(def.id);
@@ -504,18 +551,48 @@ function showResults(res) {
   $('#res-gems').innerHTML = gems.map(gm => {
     const G = GEM_COLORS[gm.el];
     const have = prog.gems.includes(gm.id);
-    return `<div class="res-gem ${have ? 'have' : ''}" style="--gc:${G.mid};--gd:${G.dark}"><i></i>${G.name}${fresh.includes(gm.id) ? '<span class="new">NEU</span>' : ''}</div>`;
+    return `<div class="res-gem ${have ? 'have' : ''}" style="--gc:${G.mid};--gd:${G.dark}"><i></i>${G.name}${run.found.has(gm.id) ? '<span class="new">NEU</span>' : ''}</div>`;
   }).join('');
+  $('#res-count').textContent = `In diesem Lauf ${res.gems} von ${gems.length} Kristallen · insgesamt ${gems.filter(gm => prog.gems.includes(gm.id)).length} von ${gems.length}`;
   const missing = gems.filter(gm => !prog.gems.includes(gm.id) && gm.el !== 'skill').map(gm => CHARACTERS[gm.el].icon + ' ' + CHARACTERS[gm.el].element);
-  $('#res-players').innerHTML = res.players.map(p => `<div class="res-player" style="background:${CHARACTERS[p.charId].dark}">${CHARACTERS[p.charId].icon} ${esc(p.name)} · ${p.coins} Münzen · ${p.deaths}× gestürzt${p.time ? ' · ' + fmtTime(p.time) : ''}</div>`).join('')
+  $('#res-players').innerHTML = res.players.map(p => `<div class="res-player" style="background:${CHARACTERS[p.charId].dark}">${CHARACTERS[p.charId].icon} ${esc(p.name)} · ${p.coins} Münzen${res.players.length > 1 && p.gems ? ` · ${p.gems} ${p.gems === 1 ? 'Kristall' : 'Kristalle'}` : ''} · ${p.deaths}× gestürzt${p.time ? ' · ' + fmtTime(p.time) : ''}</div>`).join('')
     + (missing.length ? `<div class="small" style="width:100%">Noch zu finden mit: ${missing.join(', ')}</div>` : '');
   const host = isHost();
   const hasNext = state.mapIndex + 1 < WORLD.maps.length;
   $('#btn-res-menu').textContent = online() && !host ? 'Truppe verlassen' : 'Zur Karte';
   $('#btn-res-again').classList.toggle('hidden', !host);
   $('#btn-res-next').classList.toggle('hidden', !host || !hasNext);
+  $('#btn-res-finale').classList.toggle('hidden', hasNext);
   $('#res-wait').classList.toggle('hidden', !online() || host);
 }
+function timeNote(run, def) {
+  const best = levelProgress(def.id).best;
+  const t = run.firstTime ? 'Erste Zeit' : run.newBest ? 'Neue Bestzeit' : best ? `Bestzeit ${fmtTime(best)}` : '';
+  return t ? `<small>${t}</small>` : '';
+}
+
+// ---------- Welt-Abschluss ----------
+function openFinale(next, label) {
+  const g = worldGems(WORLD);
+  const done = WORLD.maps.map(m => levelProgress(m.id)).filter(p => p.done);
+  const open = WORLD.maps.map((m, i) => ({ n: i + 1, miss: levelInfo(m).gems.length - levelProgress(m.id).gems.length })).filter(l => l.miss > 0);
+  $('#fin-stats').innerHTML = `
+    <div>Level<b>${done.length}/${WORLD.maps.length}</b></div>
+    <div>Kristalle<b>${g.have}/${g.total}</b></div>
+    <div>Bestzeiten zusammen<b>${fmtTime(done.reduce((s, p) => s + (p.best || 0), 0))}</b></div>`;
+  $('#fin-next').textContent = open.length
+    ? `Wer mag, sucht weiter: ${g.total - g.have} Kristalle fehlen noch in Level ${open.map(l => l.n).join(', ')}.`
+    : 'Alle Kristalle gefunden. Die Himmelsinseln leuchten!';
+  $('#btn-fin-ok').textContent = label;
+  $('#hud').classList.add('hidden');
+  $('#touch').classList.add('hidden');
+  show('scr-finale');
+  state.finale = { scene: new Finale(worldMap, matchMedia('(prefers-reduced-motion: reduce)').matches), next };
+  sfx('finale');
+}
+$('#btn-fin-ok').onclick = () => { const f = state.finale; state.finale = null; if (f) f.next(); };
+$('#btn-res-finale').onclick = () => openFinale(() => { $('#hud').classList.remove('hidden'); show('scr-results'); }, 'Zum Ergebnis');
+$('#btn-map-finale').onclick = () => { initAudio(); openFinale(() => openMap(), 'Zur Karte'); };
 $('#btn-res-menu').onclick = () => {
   if (online()) { if (isHost()) state.net.send({ type: 'tomap' }); else goTitle(); }
   else openMap();
@@ -552,6 +629,7 @@ window.addEventListener('keydown', (e) => {
     if (state.screen === 'scr-pause') $('#btn-resume').onclick();
     else if (state.game && !state.screen) openPause();
   }
+  if (state.screen === 'scr-finale' && !e.repeat && ['Escape', 'Enter', 'Space'].includes(e.code)) { e.preventDefault(); $('#btn-fin-ok').onclick(); return; }
   if (state.screen === 'scr-map' && !(e.target && e.target.tagName === 'INPUT')) {
     if (e.code === 'ArrowRight' || e.code === 'KeyD') selectLevel(Math.min(state.mapIndex + 1, mapUnlocked() - 1));
     if (e.code === 'ArrowLeft' || e.code === 'KeyA') selectLevel(Math.max(0, state.mapIndex - 1));
@@ -575,9 +653,15 @@ function loop(now) {
   requestAnimationFrame(loop);
   const t = now / 1000;
   const g = state.game;
-  if (g) {
+  if (state.finale) {
+    state.finale.scene.draw(canvas.getContext('2d'), canvas.width, canvas.height, t, canvas.width / window.innerWidth, {
+      party: mapParty(), drawChar: (c, id, x, y, h, tm) => drawMapChar(c, id, x, y, h, tm, 'cheer'),
+      prog: (i) => levelProgress(WORLD.maps[i].id), gemInfo: (i) => levelInfo(WORLD.maps[i]).gems,
+    });
+  } else if (g) {
     const inp = input.poll();
     g.frame(now, inp);
+    updateLive(g);
     const tt = Math.floor(g.levelTime * 10);
     if (tt !== lastHudTime) { lastHudTime = tt; $('#hud-time').textContent = fmtTime(g.levelTime).slice(0, -2); }
     // Im Ziel, aber andere noch unterwegs

@@ -13,6 +13,9 @@ import { createEnemies, updateEnemies, hitEnemy, enemyPose, drawEnemy, ENEMY_TYP
 import { sfx } from './audio.js';
 import { clamp } from './util.js';
 
+// kurze Todesursache (steht bis zum Wiedereinstieg ueber der Stelle)
+const CAUSES = { fall: 'Abgrund', thorn: 'Dornen', flame: 'Flamme' };
+
 // Mitspieler: Zustand kommt 25x pro Sekunde uebers Netz. Damit die Figur trotz
 // schwankender Verbindung fluessig laeuft, wird mit einer an die gemessene
 // Verzoegerung angepassten Pufferzeit interpoliert, bei Luecken kurz
@@ -25,7 +28,7 @@ export class RemotePlayer {
     this.onGround = true; this.gliding = false; this.skid = false; this.pushing = false; this.dead = false; this.finished = false;
     this.dashT = 0; this.throwT = 0; this.pound = null; this.flipT = 0; this.flipDur = 0.36; this.invuln = 0; this.deadT = 0;
     this.buf = []; this.anim = createAnimState(); this.dx = 0; this.dy = 0;
-    this.coins = 0; this.deaths = 0; this.remote = true; this.seen = false;
+    this.coins = 0; this.gems = 0; this.deaths = 0; this.remote = true; this.seen = false;
     this.lag = null; this.delay = 120; this.safe = null; this.lastArrive = 0;
     this.tx = 0; this.ty = 0;
   }
@@ -199,8 +202,9 @@ export class Game {
     if (local) this.emit({ t: 'break', cells });
   }
 
-  kill(p, cause) {
+  kill(p, cause, enemy = null) {
     if (p.dead || p.finished) return;
+    p.cause = { text: enemy ? enemy.def.name : CAUSES[cause] || '', x: p.x, y: p.y };
     p.dead = true; p.deadT = 0; p.deaths++;
     p.vy = -6; p.pound = null; p.dashT = 0;
     const col = CHARACTERS[p.charId].color;
@@ -267,6 +271,7 @@ export class Game {
         const g = lv.gems[ev.id];
         if (!g || g.taken) return;
         g.taken = true; this.teamGems++;
+        const by = this.players.get(ev.by); if (by) by.gems++;
         if (this.onGem) this.onGem(g);
         const G = GEM_COLORS[g.el] || GEM_COLORS.skill;
         this.fxp.burst(g.x, g.y, 22, { speed: 4.5, color: [G.light, G.mid, '#ffffff'], life: 0.8, size: 0.16, type: 'star' });
@@ -374,7 +379,7 @@ export class Game {
       coins: this.teamCoins, totalCoins: this.level.totalCoins,
       gems: this.teamGems, totalGems: this.level.totalGems,
       enemies: this.enemiesDefeated, totalEnemies: this.enemies.length,
-      players: [...this.players.values()].map(p => ({ name: p.name, charId: p.charId, coins: p.coins, deaths: p.deaths, time: p.finishTime })),
+      players: [...this.players.values()].map(p => ({ name: p.name, charId: p.charId, coins: p.coins, gems: p.gems, deaths: p.deaths, time: p.finishTime })),
     };
   }
 
@@ -577,7 +582,7 @@ export class Game {
         navigator.vibrate?.(20);
         continue;
       }
-      if (p.invuln <= 0) this.kill(p, 'enemy');
+      if (p.invuln <= 0) this.kill(p, 'enemy', e);
       return;
     }
   }
@@ -593,20 +598,21 @@ export class Game {
       const nx = f.x + f.vx * dt;
       const txh = Math.floor(nx + Math.sign(f.vx) * 0.22), tyc = Math.floor(f.y);
       if (lv.solid(txh, tyc)) {
-        if (lv.get(txh, tyc) === T.VINE && f.local) this.emit({ t: 'burn', cell: [txh, tyc] });
+        if (lv.get(txh, tyc) === T.VINE && f.local) { this.me.stats.burn++; this.emit({ t: 'burn', cell: [txh, tyc] }); }
         dead = true;
       } else f.x = nx;
       // y
       const ny = f.y + f.vy * dt;
       const tyv = Math.floor(ny + (f.vy > 0 ? 0.22 : -0.22)), txc = Math.floor(f.x);
       if (lv.solid(txc, tyv) || (f.vy > 0 && lv.oneway(txc, tyv) && f.y + 0.22 <= tyv + 0.01)) {
-        if (lv.get(txc, tyv) === T.VINE && f.local) { this.emit({ t: 'burn', cell: [txc, tyv] }); dead = true; }
+        if (lv.get(txc, tyv) === T.VINE && f.local) { this.me.stats.burn++; this.emit({ t: 'burn', cell: [txc, tyv] }); dead = true; }
         if (f.vy > 0) { f.vy = -8.5; f.bounces++; if (f.bounces > 3) dead = true; this.fxp.burst(f.x, f.y + 0.2, 3, { speed: 1.5, color: ['#ffd23d', '#ff8a3d'], life: 0.3, size: 0.1 }); }
         else f.vy = 0;
       } else f.y = ny;
       for (const e of this.enemies) {
         if (!e.alive || dead) continue;
         if (f.x > e.left - 0.2 && f.x < e.right + 0.2 && f.y > e.top - 0.2 && f.y < e.y + 0.1) {
+          if (f.local) this.me.stats.fireHit++;
           if (f.local) this.emit({ t: 'enemy', id: e.id, how: 'fire', hp: e.hp, at: this.clock() });
           dead = true;
         }
@@ -743,6 +749,7 @@ export class Game {
     }
     const order = [...this.players.values()].filter(p => p !== this.me);
     order.push(this.me);
+    if (this.hintAt) this._drawHintRing(ctx, cx, cy, s, t);
     for (const p of order) this._drawPlayer(ctx, p, cx, cy, s, t);
     this.fxp.draw(ctx, cx, cy, s);
     this.bg.drawFront(ctx, cx, cy, s, W, H, lv, t);
@@ -757,6 +764,35 @@ export class Game {
     for (const f of this.fireballs) E.drawFireball(ctx, f, cx, cy, s, t);
     for (const p of order) this._drawName(ctx, p, cx, cy, s);
     this._drawIndicators(ctx, cx, cy, s, W, H);
+    this._drawCause(ctx, cx, cy, s, W, H);
+  }
+
+  // Ziel des aktuellen Hinweises: ruhig pulsierender Ring
+  _drawHintRing(ctx, cx, cy, s, t) {
+    const [x, y, r] = this.hintAt, k = 0.5 + 0.5 * Math.sin(t * 4);
+    ctx.save();
+    ctx.setLineDash([s * 0.32, s * 0.2]); ctx.lineDashOffset = -t * s * 0.5; ctx.lineCap = 'round';
+    for (const [w, c] of [[0.2, 'rgba(20,30,60,0.45)'], [0.1, `rgba(255,246,190,${0.7 + 0.3 * k})`]]) {
+      ctx.lineWidth = s * w; ctx.strokeStyle = c;
+      ctx.beginPath(); ctx.arc((x - cx) * s, (y - cy) * s, s * (r + 0.1 * k), 0, Math.PI * 2); ctx.stroke();
+    }
+    ctx.restore();
+  }
+
+  _drawCause(ctx, cx, cy, s, W, H) {
+    const p = this.me, c = p.cause;
+    if (!p.dead || !c || !c.text) return;
+    const fs = Math.round(Math.max(s * 0.5, 15 * this.dpr));
+    ctx.save();
+    ctx.font = `900 ${fs}px "Trebuchet MS", system-ui, sans-serif`;
+    ctx.textAlign = 'center'; ctx.lineJoin = 'round';
+    const half = ctx.measureText(c.text).width / 2 + fs * 0.6;
+    const x = clamp((c.x - cx) * s, half, W - half);
+    const y = clamp((c.y - 2.3 - p.deadT * 0.9 - cy) * s, fs * 3.5, H - fs * 2);
+    ctx.globalAlpha = Math.min(1, p.deadT * 12);
+    ctx.lineWidth = fs * 0.3; ctx.strokeStyle = 'rgba(20,28,52,0.9)'; ctx.strokeText(c.text, x, y);
+    ctx.fillStyle = '#fff'; ctx.fillText(c.text, x, y);
+    ctx.restore();
   }
 
   // nachts leuchten Muenzen, Kristalle, Checkpoints, das Tor und die Figuren

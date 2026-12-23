@@ -8,6 +8,7 @@ import os from 'node:os';
 import { fileURLToPath } from 'node:url';
 import { WebSocketServer } from 'ws';
 import { Room, makeCode } from '../public/js/room.js';
+import { WORLD1 } from '../public/js/levels/world1.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const PUBLIC = path.join(__dirname, '..', 'public');
@@ -16,7 +17,7 @@ const T0 = Date.now();
 
 const MIME = {
   '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8',
-  '.json': 'application/json', '.png': 'image/png', '.jpg': 'image/jpeg', '.svg': 'image/svg+xml',
+  '.json': 'application/json', '.png': 'image/png', '.jpg': 'image/jpeg', '.webp': 'image/webp', '.svg': 'image/svg+xml',
   '.webmanifest': 'application/manifest+json', '.ico': 'image/x-icon',
 };
 
@@ -45,10 +46,11 @@ wss.on('connection', (ws) => {
   ws.on('message', (raw) => {
     let msg;
     try { msg = JSON.parse(raw); } catch { return; }
+    if (!msg || typeof msg !== 'object') return;
     if (msg.type === 'ping') { conn.send({ type: 'pong', c: msg.c, s: now() }); return; }
     if (!room) {
       if (msg.type === 'create') {
-        const r = new Room(makeCode(c => rooms.has(c)), now);
+        const r = new Room(makeCode(c => rooms.has(c)), now, WORLD1.maps.length);
         rooms.set(r.code, r);
         room = r; me = r.add(conn, msg, true);
         log(`Raum ${r.code} erstellt von ${me.name}`);

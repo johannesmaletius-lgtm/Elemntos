@@ -41,17 +41,17 @@ export const CHARACTERS = {
   },
   water: {
     id: 'water', element: 'Wasser', color: '#3fd6d0', dark: '#1d4f9c', outline: '#0b2240', rim: 'rgba(150,250,245,0.8)', glow: '110,235,230',
-    ability: 'Wasser-Dash', abilityHint: 'Schneller Sprint durch die Luft – überwindet weite Lücken.',
+    ability: 'Wasser-Dash', abilityHint: 'Schneller Sprint durch die Luft. Überwindet weite Lücken.',
     icon: '🌊',
   },
   earth: {
     id: 'earth', element: 'Erde', color: '#9bd25a', dark: '#5a3a1e', outline: '#24170a', rim: 'rgba(205,240,140,0.8)', glow: '185,235,120',
-    ability: 'Stampfer', abilityHint: 'In der Luft nach unten stampfen – zerbricht rissige Steine. Auf Pilzen: Mega-Sprung!',
+    ability: 'Stampfer', abilityHint: 'In der Luft nach unten stampfen. Zerbricht rissige Steine. Auf Pilzen: Mega-Sprung!',
     icon: '🪨',
   },
   fire: {
     id: 'fire', element: 'Feuer', color: '#ff8a3d', dark: '#8c1f1f', outline: '#2e0a0a', rim: 'rgba(255,200,120,0.85)', glow: '255,160,80',
-    ability: 'Feuerball', abilityHint: 'Wirft Feuerbälle – verbrennt Rankenwände und besiegt Mumien. Flammen von Feuerspeiern tun dir nichts.',
+    ability: 'Feuerball', abilityHint: 'Wirft Feuerbälle. Sie verbrennen Rankenwände und besiegen Mumien. Flammen von Feuerspeiern tun dir nichts.',
     icon: '🔥',
     armBScale: 0.22,   // Flammen-Hand bleibt sichtbar
   },
