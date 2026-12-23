@@ -58,6 +58,7 @@ async function matrix() {
       const others = who.filter(c => c !== g.el);
       if (others.length) problems.push(`${g.el}-Kristall #${g.id} @${Math.floor(g.x)},${Math.floor(g.y)} auch mit ${others.join(',')} erreichbar`);
     }
+    for (const r of lv.runes) if (!abil[els.indexOf(r.el)].runes.includes(r.el)) problems.push(`Rune ${r.el} @${Math.floor(r.x)},${Math.floor(r.y)} NICHT erreichbar`);
     const coins = Math.max(...[base, ...abil].map(r => r.coinsTouched));
     const allCoins = new Set([base, ...abil].flatMap(r => r.coinIds)).size;
     const gemList = lv.gems.map(g => `${g.el}@${Math.floor(g.x)}`).join(' ');
@@ -73,6 +74,10 @@ function check(mapIndex, charId, useAbility, args) {
   const lv = new Level(WORLD1.maps[mapIndex]);
   if (useAbility && charId === 'fire') for (let i = 0; i < lv.tiles.length; i++) if (lv.tiles[i] === T.VINE) lv.tiles[i] = T.EMPTY;
   if (useAbility && charId === 'earth') for (let i = 0; i < lv.tiles.length; i++) if (lv.tiles[i] === T.CRACKED) lv.tiles[i] = T.EMPTY;
+
+  // Teamtor: allein genuegt die eigene Rune (deren Erreichbarkeit prueft die Matrix)
+  lv.openGate();
+  const touchedRunes = new Set();
 
   // ---------- Mini-Spielumgebung ----------
   const noop = () => {};
@@ -128,6 +133,7 @@ function check(mapIndex, charId, useAbility, args) {
   function touch(p) {
     const cx = p.x, cy = p.y - p.h / 2;
     for (const g of lv.gems) if (Math.abs(g.x - cx) < 0.75 && Math.abs(g.y - cy) < 1.1) touchedGems.add(g.id);
+    for (const r of lv.runes) if (r.el === charId && Math.abs(r.x - cx) < 1 && Math.abs(r.y - cy) < 1.15) touchedRunes.add(r.el);
     const fx = Math.floor(cx);
     for (let k = fx - 1; k <= fx + 1; k++) for (const c of coinsByX.get(k) || []) if (Math.abs(c.x - cx) < 0.65 && Math.abs(c.y - cy) < 1.0) touchedCoins.add(c.id);
   }
@@ -277,7 +283,7 @@ function check(mapIndex, charId, useAbility, args) {
   const gems = lv.gems.map(g => `${g.id}:${g.el}@x${Math.floor(g.x)}:${touchedGems.has(g.id) ? 'ja' : 'nein'}`);
   const summary = {
     charId, ability: useAbility, sims, segments: segs.length, reached: seen.size, goal, furthest, best: goalCost ? +goalCost.toFixed(1) : null,
-    gems, gemIds: [...touchedGems], coinsTouched: touchedCoins.size, coinIds: [...touchedCoins], totalCoins: lv.coins.length,
+    runes: [...touchedRunes], gems, gemIds: [...touchedGems], coinsTouched: touchedCoins.size, coinIds: [...touchedCoins], totalCoins: lv.coins.length,
   };
   if (!args.includes('--json')) { delete summary.coinIds; delete summary.gemIds; }
   return { summary, lines };

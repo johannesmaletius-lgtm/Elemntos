@@ -21,7 +21,7 @@ export function cleanName(s) {
 // Ereignisse, die nur einmal passieren duerfen (Muenze, Kristall, ...)
 function eventKey(ev) {
   switch (ev.t) {
-    case 'coin': case 'gem': case 'cp': case 'lever': return `${ev.t}:${ev.id}`;
+    case 'coin': case 'gem': case 'cp': case 'rune': case 'gate': return `${ev.t}:${ev.id}`;
     case 'finish': return `finish:${ev.by}`;
     case 'break': return `break:${(ev.cells || []).map(c => c.join(',')).join(';')}`;
     case 'burn': return `burn:${(ev.cell || []).join(',')}`;
@@ -40,7 +40,7 @@ const cell = (c) => Array.isArray(c) && c.length === 2 && idx(c[0]) && idx(c[1])
 function validEvent(ev) {
   if (!ev || typeof ev !== 'object') return false;
   switch (ev.t) {
-    case 'coin': case 'gem': case 'cp': case 'crumble': case 'lever': return idx(ev.id);
+    case 'coin': case 'gem': case 'cp': case 'crumble': case 'rune': case 'gate': return idx(ev.id);
     case 'break': return Array.isArray(ev.cells) && ev.cells.length > 0 && ev.cells.length <= 8 && ev.cells.every(cell);
     case 'burn': return cell(ev.cell);
     case 'enemy': return idx(ev.id) && ['stomp', 'power', 'fire'].includes(ev.how) && num(ev.hp) && (ev.at === undefined || num(ev.at));

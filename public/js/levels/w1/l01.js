@@ -12,7 +12,7 @@ export default function build() {
   b.plank(16, 20, 16); b.coins(16, 20, 15);
   // Uebungsplatz: fuer jedes Element eine kleine Belohnung (nur Muenzen, siehe hints.js)
   b.cloud(12, 14, 13); b.coins(12, 14, 12);                    // Luft: Doppelsprung
-  b.cracked(10, 11, 19); b.clear(9, 13, 20, 21); b.coins(9, 13, 21);  // Erde: Hohlraum im Boden
+  b.cracked(10, 12, 19); b.clear(8, 12, 20, 21); b.coins(8, 11, 21); b.ground(12, 12, 21, 21);  // Erde: Hohlraum, Stufe zum Aussteigen
   b.stone(21, 26, 14); b.stone(23, 26, 11); b.stone(26, 26, 12, 13);  // Feuer: Nische hinter Ranken
   b.vine(23, 23, 12, 13); b.coins(24, 25, 13);
   b.ground(26, 33, 18);

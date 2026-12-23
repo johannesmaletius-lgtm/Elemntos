@@ -68,7 +68,7 @@ test('gueltige Spielnachrichten kommen an', () => {
   start(room, a.p);
   const good = [
     { t: 'cp', id: 0 }, { t: 'crumble', id: 3 }, { t: 'break', cells: [[1, 2], [2, 2]] }, { t: 'burn', cell: [4, 5] },
-    { t: 'enemy', id: 1, how: 'stomp', hp: 2, at: 3.5 }, { t: 'enemy', id: 1, how: 'fire', hp: 1, at: 4 }, { t: 'finish', time: 60.5 },
+    { t: 'enemy', id: 1, how: 'stomp', hp: 2, at: 3.5 }, { t: 'enemy', id: 1, how: 'fire', hp: 1, at: 4 }, { t: 'finish', time: 60.5 }, { t: 'rune', id: 2 }, { t: 'gate', id: 0 },
   ];
   for (const e of good) ev(room, a.p, e);
   assert.equal(b.c.of('ev').length, good.length);

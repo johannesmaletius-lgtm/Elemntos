@@ -17,7 +17,7 @@ export const HINTS = {
     { id: 'water-gap', level: 'w1-1', x: [38, 50], at: [48.5, 16.6, 1.9], key: 'ability', text: 'Springen und über der Lücke dashen', done: s => s.airDash > 0 },
   ],
   earth: [
-    { id: 'earth-crack', level: 'w1-1', x: [2, 26], at: [11, 19.5, 1.5], key: 'ability', text: 'Über dem rissigen Stein stampfen', done: s => s.crack > 0 },
+    { id: 'earth-crack', level: 'w1-1', x: [2, 26], at: [11.5, 19.5, 1.9], key: 'ability', text: 'Über dem rissigen Stein stampfen', done: s => s.crack > 0 },
     { id: 'earth-mega', level: 'w1-1', x: [35, 46], at: [41.5, 17.4, 1.2], key: 'ability', text: 'Springen und auf den Pilz stampfen', done: s => s.mega > 0 },
   ],
   fire: [

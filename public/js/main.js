@@ -53,10 +53,10 @@ function fmtTime(t) {
   return `${m}:${String(s).padStart(2, '0')}.${d}`;
 }
 let toastT = null;
-function toast(msg) {
+function toast(msg, ms = 1800) {
   const el = $('#toast');
   el.textContent = msg; el.classList.add('show');
-  clearTimeout(toastT); toastT = setTimeout(() => el.classList.remove('show'), 1800);
+  clearTimeout(toastT); toastT = setTimeout(() => el.classList.remove('show'), ms);
 }
 function message(title, text, onOk) {
   $('#msg-title').textContent = title; $('#msg-text').textContent = text;
@@ -545,7 +545,7 @@ function renderResults(g, def, res) {
   $('#res-stats').innerHTML = `
     <div class="res-stat">Zeit<b>${fmtTime(res.time)}${run.newBest ? ' ⭐' : ''}</b>${timeNote(run, def)}</div>
     <div class="res-stat">Münzen<b>${res.coins}/${res.totalCoins}</b></div>
-    <div class="res-stat">Mumien<b>${res.enemies}/${res.totalEnemies}</b></div>`;
+    <div class="res-stat">Gegner<b>${res.enemies}/${res.totalEnemies}</b></div>`;
   const prog = levelProgress(def.id);
   const gems = [...g.level.gems].sort((a, b) => GEM_ORDER.indexOf(a.el) - GEM_ORDER.indexOf(b.el));
   $('#res-gems').innerHTML = gems.map(gm => {

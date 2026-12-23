@@ -294,6 +294,10 @@ export class Player {
     for (let tx = Math.floor(this.left + EPS); tx <= Math.floor(this.right - EPS); tx++) {
       if (lv.get(tx, ty) === T.CRACKED) cells.push([tx, ty]);
     }
+    // der ganze rissige Deckel bricht: kein enges Ein-Kachel-Loch, aus dem man schwer herauskommt
+    for (const d of cells.length ? [-1, 1] : []) {
+      for (let tx = cells[d < 0 ? 0 : cells.length - 1][0] + d; cells.length < 8 && lv.get(tx, ty) === T.CRACKED; tx += d) d < 0 ? cells.unshift([tx, ty]) : cells.push([tx, ty]);
+    }
     if (cells.length) {
       this.stats.crack++;
       game.breakBlocks(cells, true);
