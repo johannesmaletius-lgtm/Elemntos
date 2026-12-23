@@ -5,6 +5,7 @@
 import { PixBuf, rgb, TS } from './tiles.js';
 import { mulberry32, makeCanvas, hash2 } from './util.js';
 import { getBiome } from './biomes.js';
+import { loadPilotSky, drawPilotSky } from './visual-pilot.js';
 
 function makeCloud(seed, w, h, tint = 0) {
   const b = new PixBuf(w, h), rnd = mulberry32(seed);
@@ -317,6 +318,7 @@ export class Background {
   constructor(theme = 'day', biome = 'meadow') {
     this.theme = THEMES[theme] || THEMES.day;
     this.biome = getBiome(biome);
+    this.pilotSky = loadPilotSky(biome);
     const B = this.biome;
     const rnd = mulberry32(77);
     this.stars = [];
@@ -358,8 +360,10 @@ export class Background {
     ctx.drawImage(this._skyGradient(ctx, H), 0, 0, W, H);
     const k = s / TS; // Art-Pixel -> Bildschirm
     const lvH = level.h;
-    this._sky(ctx, camX, camY, s, W, H, time);
-    this._drawFar(ctx, camX, camY, s, W, H, lvH, time);
+    const illustrated = drawPilotSky(ctx, this.pilotSky, camX, s, W, H);
+    // Dynamische Polarlichter/Sonne erst auf dem neuen Hintergrund zeichnen.
+    if (illustrated) this._sky(ctx, camX, camY, s, W, H, time);
+    else { this._sky(ctx, camX, camY, s, W, H, time); this._drawFar(ctx, camX, camY, s, W, H, lvH, time); }
     // ferne Inseln
     {
       const p = 0.12, spacing = 38;
@@ -372,7 +376,7 @@ export class Background {
         const sx = (wx - base) * s;
         const sy = (wy - camY * 0.08) * s;
         const scale = k * (0.85 + ((i * 5) % 3) * 0.15);
-        ctx.globalAlpha = 0.9;
+        ctx.globalAlpha = illustrated ? 0.5 : 0.9;
         const wfx = sx + isl.waterX * scale, wfy = sy + isl.waterY * scale;
         const wfh = isl.h * scale * 1.3;
         const grd = ctx.createLinearGradient(0, wfy, 0, wfy + wfh);
@@ -394,7 +398,7 @@ export class Background {
       const drift = time * 0.25 * (p * 2);
       const base = camX * p + drift;
       const i0 = Math.floor(base / spacing) - 1;
-      ctx.globalAlpha = alpha;
+      ctx.globalAlpha = illustrated ? alpha * 0.55 : alpha;
       for (let i = i0; i < i0 + Math.ceil(W / s / spacing) + 3; i++) {
         const cl = this.clouds[((i * 7 % 6) + 6) % 6];
         const wx = i * spacing + ((i * 13) % 7);

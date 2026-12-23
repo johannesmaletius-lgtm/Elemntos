@@ -256,3 +256,11 @@ h2 { margin: 0 0 10px; font-size: 26px; }
   .join-row input { padding: 5px; font-size: 16px; }
   .res-gems { margin-bottom: 4px; }
 }
+
+/* James' visuelles Element-System: eindeutige Formen auch ohne Farbe. */
+.element-icon { display: inline-block; vertical-align: middle; object-fit: contain; width: 1.25em; height: 1.25em; flex: none; }
+.hud-ability .element-icon { width: 21px; height: 21px; }
+#btn-ability-ico .element-icon { width: 36px; height: 36px; }
+.char-pick .ci .element-icon { width: 27px; height: 27px; }
+.party-member .pm-ico .element-icon, .party-head .element-icon { width: 22px; height: 22px; }
+@media (max-height: 480px) { .char-pick .ci .element-icon { width: 20px; height: 20px; } .party-member .pm-ico .element-icon, .party-head .element-icon { width: 18px; height: 18px; } }

@@ -14,6 +14,7 @@ import { initAudio, startMusic, stopMusic, isMuted, setMuted, sfx } from './audi
 import { load, save, setUrl } from './storage.js';
 import { levelProgress, recordRun, recordGem, unlockedCount, levelInfo, worldGems } from './progress.js';
 import { WorldMap, THEMES } from './worldmap.js';
+import { elementIcon } from './visual-pilot.js';
 
 const $ = (s) => document.querySelector(s);
 const canvas = $('#game');
@@ -141,7 +142,7 @@ function buildCharGrid(el, { onPick, selected }) {
     card.style.borderColor = ch.color;
     card.style.background = `linear-gradient(180deg, ${ch.color}55, #f6f8fc 70%)`;
     if (selected === id) card.classList.add('sel');
-    card.innerHTML = `<canvas></canvas><div class="el">${ch.icon} ${ch.element}</div><div class="ab">${ch.ability}</div>`;
+    card.innerHTML = `<canvas></canvas><div class="el">${elementIcon(id)} ${ch.element}</div><div class="ab">${ch.ability}</div>`;
     const cv = card.querySelector('canvas');
     addPreview(cv, id, () => (card.classList.contains('sel') ? 'run' : 'idle'));
     card.onclick = () => { initAudio(); onPick(id); };
@@ -271,7 +272,7 @@ function renderMapUi() {
     const rows = lob.players.map(p => {
       const ch = CHARACTERS[p.charId] || { icon: '❔', dark: '#555' };
       const tags = [p.id === lob.hostId ? '👑 Gastgeber' : '', p.id === state.net.id ? 'du' : ''].filter(Boolean).join(' · ');
-      return `<div class="party-member" style="background:${ch.dark}"><span class="pm-ico">${ch.icon}</span><span class="pm-name">${esc(p.name)}</span>${tags ? `<span class="pm-tag">${tags}</span>` : ''}</div>`;
+      return `<div class="party-member" style="background:${ch.dark}"><span class="pm-ico" aria-label="${ch.element || 'Unbekannt'}">${elementIcon(p.charId)}</span><span class="pm-name">${esc(p.name)}</span>${tags ? `<span class="pm-tag">${tags}</span>` : ''}</div>`;
     });
     const free = 4 - lob.players.length;
     if (free > 0) rows.push(`<div class="party-empty">+ ${free} ${free === 1 ? 'freier Platz' : 'freie Plätze'} – lade Freunde ein</div>`);
@@ -289,7 +290,7 @@ function renderMapUi() {
     b.className = id === state.charId ? 'sel' : '';
     b.disabled = !!taken[id];
     b.title = taken[id] ? `${ch.element} – gewählt von ${taken[id]}` : `${ch.element}: ${ch.ability}`;
-    b.innerHTML = `<span class="ci">${ch.icon}</span><span class="cl">${ch.element}</span>`;
+    b.innerHTML = `<span class="ci">${elementIcon(id)}</span><span class="cl">${ch.element}</span>`;
     b.onclick = () => pickChar(id);
     box.appendChild(b);
   }
@@ -449,8 +450,9 @@ function stopGame(noDemo = false) {
 
 function setupHud(game) {
   const ch = CHARACTERS[game.me.charId];
-  $('#hud-ability').textContent = `${ch.icon} ${ch.ability}`;
-  $('#btn-ability-ico').textContent = ch.icon;
+  $('#hud-ability').innerHTML = `${elementIcon(game.me.charId)} ${ch.ability}`;
+  $('#btn-ability-ico').innerHTML = elementIcon(game.me.charId);
+  $('#btn-ability').setAttribute('aria-label', ch.ability);
   $('#btn-ability').style.background = ch.color + 'cc';
   const gems = $('#hud-gems');
   gems.innerHTML = '';
@@ -464,7 +466,7 @@ function setupHud(game) {
     d.dataset.id = g.id;
     gems.appendChild(d);
   }
-  $('#pause-help').innerHTML = `<b>${ch.icon} ${ch.element}: ${ch.ability}</b><br>${ch.abilityHint}<br>Mumien: von oben draufspringen! Die große Mumie braucht zwei Sprünge.<br><span class="small">Tastatur: ←/→ laufen · Shift rennen · Leertaste springen · E Fähigkeit</span>`;
+  $('#pause-help').innerHTML = `<b>${elementIcon(game.me.charId)} ${ch.element}: ${ch.ability}</b><br>${ch.abilityHint}<br>Mumien: von oben draufspringen! Die große Mumie braucht zwei Sprünge.<br><span class="small">Tastatur: ←/→ laufen · Shift rennen · Leertaste springen · E Fähigkeit</span>`;
   hudCache = {};
   updateHud();
 }
