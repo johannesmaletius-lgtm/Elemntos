@@ -15,7 +15,7 @@ export default function build() {
   pit(b, 29, 44);
   b.ground(45, 66, 19);
   b.decor('r', 49, 18);
-  b.mummy(56, 18);
+  b.beetle(56, 18);                     // Uhrwerkkaefer: nur bei offenem Panzer draufspringen
   b.coins(50, 55, 17);
 
   // ===== 2. Uhrturm (60-110): Aufzuege und Geister =====
@@ -138,7 +138,7 @@ export default function build() {
     pit(b, x + 7, x + 64);
     b.ground(x + 65, x + 104, 19);
     b.decor('A', x + 80, 18); b.decor('b', x + 68, 18); b.decor('T', x + 99, 18);
-    b.mummy(x + 72, 18); b.mummyTall(x + 92, 18);
+    b.beetle(x + 72, 18); b.mummyTall(x + 92, 18);
     b.wheel(x + 86, 12, 3, 2, 2, 1.8, 1);
     b.coins(x + 85, x + 87, 7);
     b.coins(x + 74, x + 78, 17);
@@ -172,7 +172,7 @@ export default function build() {
     b.ground(x + 81, x + 104, 19);
     b.checkpoint(x + 84, 18);
     b.decor('b', x + 88, 18); b.decor('r', x + 98, 18);
-    b.mummy(x + 93, 18);
+    b.beetle(x + 93, 18);
     b.coins(x + 89, x + 92, 17);
   }
 

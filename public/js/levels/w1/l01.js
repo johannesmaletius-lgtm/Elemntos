@@ -10,6 +10,11 @@ export default function build() {
   b.decor('T', 6, 18); b.decor('b', 15, 18); b.decor('r', 23, 18);
   b.coins(9, 12, 17);
   b.plank(16, 20, 16); b.coins(16, 20, 15);
+  // Uebungsplatz: fuer jedes Element eine kleine Belohnung (nur Muenzen, siehe hints.js)
+  b.cloud(12, 14, 13); b.coins(12, 14, 12);                    // Luft: Doppelsprung
+  b.cracked(10, 12, 19); b.clear(8, 12, 20, 21); b.coins(8, 11, 21); b.ground(12, 12, 21, 21);  // Erde: Hohlraum, Stufe zum Aussteigen
+  b.stone(21, 26, 14); b.stone(23, 26, 11); b.stone(26, 26, 12, 13);  // Feuer: Nische hinter Ranken
+  b.vine(23, 23, 12, 13); b.coins(24, 25, 13);
   b.ground(26, 33, 18);
   b.decor('i', 31, 17);
   b.ground(36, 46, 18);                 // Luecke 34-35
@@ -20,7 +25,8 @@ export default function build() {
   b.mummy(44, 17);
 
   // ===== 2. Erste Inseln (47-106): Luecken, Hoehenwechsel =====
-  b.ground(50, 57, 19);                 // Luecke 47-49
+  b.ground(50, 57, 19);                 // Luecke 47-49 (Wasser: gerade hinueberdashen)
+  b.coins(47, 49, 16);
   b.decor('b', 54, 18);
   b.arc(58, 60, 16, 1);
   b.island(61, 66, 17, 3);

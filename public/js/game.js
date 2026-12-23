@@ -9,9 +9,13 @@ import { Player } from './player.js';
 import { loadRig, drawRigOutlined } from './rig.js';
 import { createAnimState, updateAnim } from './anim.js';
 import * as E from './entities.js';
-import { createEnemies, updateEnemies, hitEnemy, enemyPose, drawEnemy, ENEMY_TYPES } from './enemies.js';
+import { neededRunes, touchesRune, drawStation } from './station.js';
+import { createEnemies, updateEnemies, shellAt, hitEnemy, enemyPose, drawEnemy, ENEMY_TYPES } from './enemies.js';
 import { sfx } from './audio.js';
 import { clamp } from './util.js';
+
+// kurze Todesursache (steht bis zum Wiedereinstieg ueber der Stelle)
+const CAUSES = { fall: 'Abgrund', thorn: 'Dornen', flame: 'Flamme' };
 
 // Mitspieler: Zustand kommt 25x pro Sekunde uebers Netz. Damit die Figur trotz
 // schwankender Verbindung fluessig laeuft, wird mit einer an die gemessene
@@ -25,7 +29,7 @@ export class RemotePlayer {
     this.onGround = true; this.gliding = false; this.skid = false; this.pushing = false; this.dead = false; this.finished = false;
     this.dashT = 0; this.throwT = 0; this.pound = null; this.flipT = 0; this.flipDur = 0.36; this.invuln = 0; this.deadT = 0;
     this.buf = []; this.anim = createAnimState(); this.dx = 0; this.dy = 0;
-    this.coins = 0; this.deaths = 0; this.remote = true; this.seen = false;
+    this.coins = 0; this.gems = 0; this.deaths = 0; this.remote = true; this.seen = false;
     this.lag = null; this.delay = 120; this.safe = null; this.lastArrive = 0;
     this.tx = 0; this.ty = 0;
   }
@@ -199,8 +203,9 @@ export class Game {
     if (local) this.emit({ t: 'break', cells });
   }
 
-  kill(p, cause) {
+  kill(p, cause, enemy = null) {
     if (p.dead || p.finished) return;
+    p.cause = { text: enemy ? enemy.def.name : CAUSES[cause] || '', x: p.x, y: p.y };
     p.dead = true; p.deadT = 0; p.deaths++;
     p.vy = -6; p.pound = null; p.dashT = 0;
     const col = CHARACTERS[p.charId].color;
@@ -267,6 +272,7 @@ export class Game {
         const g = lv.gems[ev.id];
         if (!g || g.taken) return;
         g.taken = true; this.teamGems++;
+        const by = this.players.get(ev.by); if (by) by.gems++;
         if (this.onGem) this.onGem(g);
         const G = GEM_COLORS[g.el] || GEM_COLORS.skill;
         this.fxp.burst(g.x, g.y, 22, { speed: 4.5, color: [G.light, G.mid, '#ffffff'], life: 0.8, size: 0.16, type: 'star' });
@@ -326,6 +332,24 @@ export class Game {
         }
         break;
       }
+      case 'rune': {
+        const r = lv.runes[ev.id];
+        if (!r || r.lit) return;
+        r.lit = true;
+        const c = CHARACTERS[r.el];
+        this.fxp.burst(r.x, r.y, 22, { speed: 4.5, color: [c.color, '#ffffff'], life: 0.8, size: 0.15, type: 'star' });
+        this.sfx('rune');
+        const need = neededRunes(lv, this.players.values()), n = need.filter(q => q.lit).length;
+        if (n < need.length) this.toast(`${c.element} leuchtet (${n} von ${need.length} Runen)`);
+        break;
+      }
+      case 'gate': {
+        if (!lv.openGate()) return;
+        this.fxp.burst(lv.gate.x + 0.5, lv.gate.y + lv.gate.h, 24, { speed: 4, color: ['#ffe08a', '#ffffff', '#7486b8'], life: 0.8, size: 0.16, type: 'star' });
+        this.sfx('gate'); this.shake(0.2, 0.08);
+        this.toast(this.players.size > 1 ? 'Gemeinsam geschafft: Das Teamtor ist offen!' : 'Das Tor ist offen!');
+        break;
+      }
       case 'finish': {
         const p = this.players.get(ev.by);
         if (p) { p.finished = true; p.finishTime = ev.time; }
@@ -374,11 +398,34 @@ export class Game {
       coins: this.teamCoins, totalCoins: this.level.totalCoins,
       gems: this.teamGems, totalGems: this.level.totalGems,
       enemies: this.enemiesDefeated, totalEnemies: this.enemies.length,
-      players: [...this.players.values()].map(p => ({ name: p.name, charId: p.charId, coins: p.coins, deaths: p.deaths, time: p.finishTime })),
+      players: [...this.players.values()].map(p => ({ name: p.name, charId: p.charId, coins: p.coins, gems: p.gems, deaths: p.deaths, time: p.finishTime })),
     };
   }
 
-  toast(msg) { if (this.onToast) this.onToast(msg); }
+  toast(msg, ms) { if (this.onToast) this.onToast(msg, ms); }
+
+  // Teamtor: eigene Rune wecken; leuchten alle noetigen, geht das Tor auf
+  _station(dt) {
+    const lv = this.level, g = lv.gate, p = this.me;
+    if (!g) return;
+    if (g.open) { g.t += dt; return; }
+    if (!p.dead && !p.finished) for (const r of lv.runes) if (touchesRune(p, r)) this.emit({ t: 'rune', id: r.id });
+    const need = neededRunes(lv, this.players.values());
+    if (need.length && need.every(r => r.lit)) this.emit({ t: 'gate', id: 0 });
+  }
+
+  // einmal pro Lauf erklaeren, was neu ist
+  _notices() {
+    const p = this.me, lv = this.level, said = this._said || (this._said = {});
+    if (!said.gate && lv.gate && !lv.gate.open && lv.runes.some(r => Math.abs(r.x - p.x) < 7)) {
+      said.gate = true;
+      this.toast(this.players.size > 1 ? 'Teamtor: Jeder weckt die Rune mit seinem Zeichen' : 'Wecke deine Rune mit deiner Fähigkeit', 3500);
+    }
+    if (!said.beetle && this.enemies.some(e => e.def.shell && e.alive && Math.abs(e.x - p.x) < 10 && Math.abs(e.y - p.y) < 6)) {
+      said.beetle = true;
+      this.toast('Uhrwerkkäfer: Spring drauf, wenn der Panzer offen ist', 3500);
+    }
+  }
 
   // ---------- Effekte ----------
   _makeFx() {
@@ -488,6 +535,7 @@ export class Game {
     const prevY = this.me.y;
     this.me.update(dt, inp, this);
     if (!this.me.dead) { this._collect(); this._enemyContacts(prevY, inp); this._flameContacts(); }
+    this._station(dt); this._notices();
     // Element-Effekte aller Figuren (auch Mitspieler, aus deren Zustand)
     for (const p of this.players.values()) this._charFx(p, dt);
     // Feuerbaelle
@@ -570,6 +618,13 @@ export class Game {
         continue;
       }
       if (p.vy >= 0 && prevY <= e.top + 0.35) {
+        if (e.def.shell && shellAt(e, this.clock()).closed) {
+          // Panzer zu: abprallen, niemand nimmt Schaden
+          p.vy = -13; p.jumping = false; p.onGround = false; p.ride = null; p.airJumps = 1; p.dashReady = true;
+          p.y = Math.min(p.y, e.top - 0.01);
+          this._clank(p.x, e.top);
+          continue;
+        }
         this.emit({ t: 'enemy', id: e.id, how: 'stomp', hp: e.hp, at: this.clock() });
         p.vy = -15.5; p.jumping = true; p.onGround = false; p.ride = null;
         p.y = Math.min(p.y, e.top - 0.01);
@@ -577,10 +632,12 @@ export class Game {
         navigator.vibrate?.(20);
         continue;
       }
-      if (p.invuln <= 0) this.kill(p, 'enemy');
+      if (p.invuln <= 0) this.kill(p, 'enemy', e);
       return;
     }
   }
+
+  _clank(x, y) { this.fxp.burst(x, y, 8, { speed: 4, color: ['#fff2b0', '#ffc94a', '#ffffff'], life: 0.3, size: 0.1, type: 'star' }); this.sfx('clank'); }
 
   _updateFireballs(dt) {
     const lv = this.level;
@@ -593,24 +650,27 @@ export class Game {
       const nx = f.x + f.vx * dt;
       const txh = Math.floor(nx + Math.sign(f.vx) * 0.22), tyc = Math.floor(f.y);
       if (lv.solid(txh, tyc)) {
-        if (lv.get(txh, tyc) === T.VINE && f.local) this.emit({ t: 'burn', cell: [txh, tyc] });
+        if (lv.get(txh, tyc) === T.VINE && f.local) { this.me.stats.burn++; this.emit({ t: 'burn', cell: [txh, tyc] }); }
         dead = true;
       } else f.x = nx;
       // y
       const ny = f.y + f.vy * dt;
       const tyv = Math.floor(ny + (f.vy > 0 ? 0.22 : -0.22)), txc = Math.floor(f.x);
       if (lv.solid(txc, tyv) || (f.vy > 0 && lv.oneway(txc, tyv) && f.y + 0.22 <= tyv + 0.01)) {
-        if (lv.get(txc, tyv) === T.VINE && f.local) { this.emit({ t: 'burn', cell: [txc, tyv] }); dead = true; }
+        if (lv.get(txc, tyv) === T.VINE && f.local) { this.me.stats.burn++; this.emit({ t: 'burn', cell: [txc, tyv] }); dead = true; }
         if (f.vy > 0) { f.vy = -8.5; f.bounces++; if (f.bounces > 3) dead = true; this.fxp.burst(f.x, f.y + 0.2, 3, { speed: 1.5, color: ['#ffd23d', '#ff8a3d'], life: 0.3, size: 0.1 }); }
         else f.vy = 0;
       } else f.y = ny;
       for (const e of this.enemies) {
         if (!e.alive || dead) continue;
         if (f.x > e.left - 0.2 && f.x < e.right + 0.2 && f.y > e.top - 0.2 && f.y < e.y + 0.1) {
-          if (f.local) this.emit({ t: 'enemy', id: e.id, how: 'fire', hp: e.hp, at: this.clock() });
           dead = true;
+          if (e.def.shell && shellAt(e, this.clock()).closed) { this._clank(f.x, f.y); continue; }
+          if (f.local) this.me.stats.fireHit++;
+          if (f.local) this.emit({ t: 'enemy', id: e.id, how: 'fire', hp: e.hp, at: this.clock() });
         }
       }
+      if (f.local && !dead) for (const r of lv.runes) if (r.el === 'fire' && !r.lit && Math.abs(f.x - r.x) < 0.8 && Math.abs(f.y - r.y) < 0.9) { this.emit({ t: 'rune', id: r.id }); dead = true; }
       if (Math.random() < 0.8) this.fxp.add({ x: f.x, y: f.y, vx: -f.vx * 0.1, vy: -1, life: 0.3, size: 0.2, grow: -0.5, color: Math.random() < 0.5 ? '#ff8a3d' : '#ffd23d' });
       if (dead) {
         this.fxp.burst(f.x, f.y, 10, { speed: 3, color: ['#ffd23d', '#ff8a3d', '#ff4a2a'], life: 0.35, size: 0.14 });
@@ -727,6 +787,7 @@ export class Game {
     if (lv.goal && vis(lv.goal.x, 6)) E.drawGoal(ctx, lv.goal, cx, cy, s, t);
     for (const cp of lv.checkpoints) if (vis(cp.x)) E.drawCheckpoint(ctx, cp, cx, cy, s, t);
     for (const sp of lv.springs) if (vis(sp.x)) E.drawSpring(ctx, sp, cx, cy, s);
+    drawStation(ctx, lv, [...this.players.values()], cx, cy, s, t);
     const ct = this.clock();
     for (const sp of lv.spitters) if (vis(sp.x)) E.drawSpitter(ctx, sp, cx, cy, s, ct);
     for (const c of lv.coins) if (!c.taken && vis(c.x)) E.drawCoin(ctx, c, cx, cy, s, t);
@@ -739,10 +800,11 @@ export class Game {
     for (const e of this.enemies) {
       if (!vis(e.x, 4)) continue;
       enemyPose(e, t, fdt);
-      drawEnemy(ctx, e, this.rigs[e.def.rig], cx, cy, s, t);
+      drawEnemy(ctx, e, this.rigs[e.def.rig], cx, cy, s, t, ct);
     }
     const order = [...this.players.values()].filter(p => p !== this.me);
     order.push(this.me);
+    if (this.hintAt) this._drawHintRing(ctx, cx, cy, s, t);
     for (const p of order) this._drawPlayer(ctx, p, cx, cy, s, t);
     this.fxp.draw(ctx, cx, cy, s);
     this.bg.drawFront(ctx, cx, cy, s, W, H, lv, t);
@@ -757,6 +819,35 @@ export class Game {
     for (const f of this.fireballs) E.drawFireball(ctx, f, cx, cy, s, t);
     for (const p of order) this._drawName(ctx, p, cx, cy, s);
     this._drawIndicators(ctx, cx, cy, s, W, H);
+    this._drawCause(ctx, cx, cy, s, W, H);
+  }
+
+  // Ziel des aktuellen Hinweises: ruhig pulsierender Ring
+  _drawHintRing(ctx, cx, cy, s, t) {
+    const [x, y, r] = this.hintAt, k = 0.5 + 0.5 * Math.sin(t * 4);
+    ctx.save();
+    ctx.setLineDash([s * 0.32, s * 0.2]); ctx.lineDashOffset = -t * s * 0.5; ctx.lineCap = 'round';
+    for (const [w, c] of [[0.2, 'rgba(20,30,60,0.45)'], [0.1, `rgba(255,246,190,${0.7 + 0.3 * k})`]]) {
+      ctx.lineWidth = s * w; ctx.strokeStyle = c;
+      ctx.beginPath(); ctx.arc((x - cx) * s, (y - cy) * s, s * (r + 0.1 * k), 0, Math.PI * 2); ctx.stroke();
+    }
+    ctx.restore();
+  }
+
+  _drawCause(ctx, cx, cy, s, W, H) {
+    const p = this.me, c = p.cause;
+    if (!p.dead || !c || !c.text) return;
+    const fs = Math.round(Math.max(s * 0.5, 15 * this.dpr));
+    ctx.save();
+    ctx.font = `900 ${fs}px "Trebuchet MS", system-ui, sans-serif`;
+    ctx.textAlign = 'center'; ctx.lineJoin = 'round';
+    const half = ctx.measureText(c.text).width / 2 + fs * 0.6;
+    const x = clamp((c.x - cx) * s, half, W - half);
+    const y = clamp((c.y - 2.3 - p.deadT * 0.9 - cy) * s, fs * 3.5, H - fs * 2);
+    ctx.globalAlpha = Math.min(1, p.deadT * 12);
+    ctx.lineWidth = fs * 0.3; ctx.strokeStyle = 'rgba(20,28,52,0.9)'; ctx.strokeText(c.text, x, y);
+    ctx.fillStyle = '#fff'; ctx.fillText(c.text, x, y);
+    ctx.restore();
   }
 
   // nachts leuchten Muenzen, Kristalle, Checkpoints, das Tor und die Figuren

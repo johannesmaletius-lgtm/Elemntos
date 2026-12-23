@@ -112,6 +112,22 @@ export default function build() {
   b.decor('T', 394, 18);
 
   // ===== Neu (eingeschoben, von rechts nach links): =====
+  // C) Teamtor: jedes Element weckt seine Rune, dann oeffnet sich die Muenzkammer.
+  //    Freiwillig, der Weg fuehrt unten durch (allein genuegt die eigene Rune).
+  {
+    const x = 346;
+    b.splice(x, 34);
+    b.ground(x, x + 33, 19);
+    b.decor('A', x + 2, 18); b.decor('b', x + 32, 18);
+    b.rune(x + 5, 17, 'earth');
+    b.rune(x + 9, 12, 'air');
+    b.rune(x + 9, 17, 'water');
+    b.rune(x + 13, 17, 'fire');
+    b.plank(x + 14, x + 16, 16);
+    b.stone(x + 17, x + 30, 13); b.stone(x + 20, x + 30, 9); b.stone(x + 30, x + 30, 10, 12);
+    b.gate(x + 20, 10, 3);
+    b.coins(x + 22, x + 28, 11); b.coins(x + 21, x + 29, 12);
+  }
   // B) Riesenpilz-Stufen und Lichtung (vor dem Ziel)
   {
     const x = 346;

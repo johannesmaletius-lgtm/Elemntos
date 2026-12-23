@@ -10,6 +10,7 @@ export class Input {
     this.touch = { stickId: null, cx: 0, cy: 0, dx: 0, dy: 0, jumpIds: new Set(), abilityIds: new Set() };
     this.enabled = true;
     this.root = root;
+    this.device = null;           // 'keys' | 'touch': zuletzt benutzt
     this._bindKeys();
     this._bindTouch(root);
   }
@@ -19,6 +20,7 @@ export class Input {
     window.addEventListener('keydown', (e) => {
       if (e.target && (e.target.tagName === 'INPUT' || e.target.tagName === 'TEXTAREA')) return;
       if (block.has(e.code)) e.preventDefault();
+      this.device = 'keys';
       if (!this.keys.has(e.code)) {
         if (['Space', 'ArrowUp', 'KeyW', 'KeyZ', 'KeyK'].includes(e.code)) this._pendingJump = true;
         if (['KeyE', 'KeyJ', 'KeyX', 'KeyC', 'ControlLeft'].includes(e.code)) this._pendingAbility = true;
@@ -26,7 +28,18 @@ export class Input {
       this.keys.add(e.code);
     });
     window.addEventListener('keyup', (e) => this.keys.delete(e.code));
-    window.addEventListener('blur', () => this.keys.clear());
+    // Fenster verlassen: nichts darf gedrueckt haengen bleiben
+    const release = () => this.releaseAll();
+    window.addEventListener('blur', release);
+    document.addEventListener('visibilitychange', () => { if (document.hidden) release(); });
+  }
+
+  releaseAll() {
+    this.keys.clear();
+    const t = this.touch;
+    t.stickId = null; t.dx = 0; t.dy = 0; t.jumpIds.clear(); t.abilityIds.clear();
+    this.ui.stick.classList.remove('active'); this.ui.knob.style.transform = '';
+    this.ui.btnJump.classList.remove('pressed'); this.ui.btnAbility.classList.remove('pressed');
   }
 
   _bindTouch(root) {
@@ -49,6 +62,7 @@ export class Input {
       if (this.touch.stickId !== null) return;
       stickZone.setPointerCapture(e.pointerId);
       this.touch.stickId = e.pointerId;
+      this.device = 'touch';
       this.touch.cx = e.clientX; this.touch.cy = e.clientY;
       this.touch.dx = 0; this.touch.dy = 0;
       stick.style.left = `${e.clientX}px`; stick.style.top = `${e.clientY}px`;
@@ -79,11 +93,13 @@ export class Input {
     };
     stickZone.addEventListener('pointerup', endStick);
     stickZone.addEventListener('pointercancel', endStick);
+    stickZone.addEventListener('lostpointercapture', endStick);
 
     const bindBtn = (el, set, onPress) => {
       el.addEventListener('pointerdown', (e) => {
         e.preventDefault();
         el.setPointerCapture(e.pointerId);
+        this.device = 'touch';
         if (set.size === 0) onPress();
         set.add(e.pointerId);
         el.classList.add('pressed');

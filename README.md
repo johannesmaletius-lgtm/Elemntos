@@ -183,13 +183,17 @@ public/                 Das Spiel (reines HTML/JS, keine Build-Schritte)
   js/tiles.js, background.js, entities.js   Prozedurale Pixel-Grafik, Tageszeiten, Wasserfälle, Speier
   js/net.js             Mehrspieler-Client (WebSocket-Server oder Peer-to-Peer)
   js/room.js            Raum-Logik (vom Server und vom Gastgeber-Gerät benutzt)
-  js/enemies.js         Mumien-Gegner
+  js/enemies.js         Gegner: Mumien, Geister, Uhrwerkkäfer (Panzer im Takt offen/zu)
+  js/station.js         Teamtor: Runen je Element, Tor zur Münzkammer (Level 3)
+  js/hints.js           Spielbare Hinweise in Level 1, je Element zwei Schritte
+  js/finale.js          Abschluss der Welt nach Level 10
   vendor/peerjs.min.js  PeerJS (MIT-Lizenz) für Peer-to-Peer
   assets/chars/         Figuren-Atlanten (aus tools/build_sprites.py)
 server/server.js        Optionaler Webserver + Mehrspieler-Räume (WebSocket)
 .github/workflows/      Automatische Veröffentlichung auf GitHub Pages
 assets/src/             Original-Bilder (Figuren, Hintergrund-Vorlage)
 tools/                  Hilfsprogramme (siehe unten)
+tests/                  Node-Tests (npm test): Spielstand, Raum, Teamtor, Käfer
 ```
 
 ### Neues Level oder neue Welt hinzufügen
@@ -200,7 +204,7 @@ Ein neues Biom ist ein Eintrag in `biomes.js`.
 Für eine neue Welt eine Datei `world2.js` nach demselben Muster anlegen und in `main.js` bei `WORLD` ergänzen.
 Der `MapBuilder` hat Befehle wie `ground`, `island`, `plank`, `cloud`, `thorns`, `crumble`, `mover`, `wheel`,
 `circle`, `spring`, `updraft`, `wind`, `spitter`, `ghost`, `coins`, `arc`, `gem(x, y, element)`, `checkpoint`, `goal`,
-`mummy`, `mummyTall`, `decor` (Koordinaten in Kacheln, Zeile 0 = oben, Höhe 24; Gegner in die Zeile direkt über dem Boden).
+`mummy`, `mummyTall`, `beetle`, `rune`, `gate`, `decor` (Koordinaten in Kacheln, Zeile 0 = oben, Höhe 24; Gegner in die Zeile direkt über dem Boden).
 Gegner und Deko liegen als eigene Objekte über dem Kachelraster – eine Münzreihe an derselben Stelle überschreibt sie nicht.
 Die Element-Geheimnisse gibt es fertig in `parts.js`. Mit `splice(x, n)` lässt sich mitten in ein
 Level ein neuer Abschnitt von `n` Kacheln einschieben – alles rechts davon rutscht mit (so wurden die
@@ -208,6 +212,7 @@ Level 2–10 verlängert).
 
 ### Hilfsprogramme
 ```bash
+npm test                                   # schnelle Tests für Spielstand, Raum, Teamtor
 node tools/check_level.mjs --matrix        # alle Level: Ziel ohne Fähigkeit erreichbar? Jeder Element-
                                            # Kristall NUR mit seinem Element? (echte Spielphysik)
 node tools/check_level.mjs water --ability --map 3   # einzelne Figur/Level; zeigt Kristalle + Bestzeit

@@ -21,7 +21,7 @@ export function cleanName(s) {
 // Ereignisse, die nur einmal passieren duerfen (Muenze, Kristall, ...)
 function eventKey(ev) {
   switch (ev.t) {
-    case 'coin': case 'gem': case 'cp': return `${ev.t}:${ev.id}`;
+    case 'coin': case 'gem': case 'cp': case 'rune': case 'gate': return `${ev.t}:${ev.id}`;
     case 'finish': return `finish:${ev.by}`;
     case 'break': return `break:${(ev.cells || []).map(c => c.join(',')).join(';')}`;
     case 'burn': return `burn:${(ev.cell || []).join(',')}`;
@@ -30,9 +30,42 @@ function eventKey(ev) {
   }
 }
 
+// ---------- Pruefung fremder Nachrichten ----------
+// Alles, was nicht genau passt, wird still verworfen: ein kaputter oder veralteter
+// Client darf das Spiel der anderen nicht abstuerzen lassen.
+const num = (v) => typeof v === 'number' && Number.isFinite(v);
+const idx = (v) => Number.isInteger(v) && v >= 0 && v < 100000;
+const cell = (c) => Array.isArray(c) && c.length === 2 && idx(c[0]) && idx(c[1]);
+
+function validEvent(ev) {
+  if (!ev || typeof ev !== 'object') return false;
+  switch (ev.t) {
+    case 'coin': case 'gem': case 'cp': case 'crumble': case 'rune': case 'gate': return idx(ev.id);
+    case 'break': return Array.isArray(ev.cells) && ev.cells.length > 0 && ev.cells.length <= 8 && ev.cells.every(cell);
+    case 'burn': return cell(ev.cell);
+    case 'enemy': return idx(ev.id) && ['stomp', 'power', 'fire'].includes(ev.how) && num(ev.hp) && (ev.at === undefined || num(ev.at));
+    case 'finish': return num(ev.time);
+    default: return false;
+  }
+}
+function validFx(fx) {
+  if (!fx || typeof fx !== 'object') return false;
+  if (fx.k === 'spring') return idx(fx.i);
+  if (!num(fx.x) || !num(fx.y)) return false;
+  switch (fx.k) {
+    case 'wind': case 'shock': return true;
+    case 'splash': return num(fx.d);
+    case 'fireball': return num(fx.vx) && num(fx.vy);
+    default: return false;
+  }
+}
+const validState = (m) => num(m.t) && Array.isArray(m.s) && m.s.length === 10 && m.s.every(num);
+
 export class Room {
-  constructor(code, now) {
+  // maps = Anzahl der Level (Start und Auswahl nur innerhalb dieser Grenze)
+  constructor(code, now, maps) {
     this.code = code;
+    this.maps = maps;
     this.now = now;              // Raumzeit in ms
     this.players = new Map();
     this.hostId = null;
@@ -82,7 +115,10 @@ export class Room {
     return p;
   }
 
+  validMap(i) { return Number.isInteger(i) && i >= 0 && i < this.maps; }
+
   message(p, msg) {
+    if (!msg || typeof msg !== 'object') return;
     switch (msg.type) {
       case 'pick': {
         if (!CHARS.includes(msg.charId) || this.phase === 'play') return;
@@ -97,8 +133,8 @@ export class Room {
         return;
       }
       case 'sel': {
-        if (p.id !== this.hostId || this.phase === 'play') return;
-        this.sel = Math.max(0, msg.map | 0);
+        if (p.id !== this.hostId || this.phase === 'play' || !this.validMap(msg.map)) return;
+        this.sel = msg.map;
         this.broadcast(this.lobbyMsg());
         return;
       }
@@ -111,29 +147,31 @@ export class Room {
         return;
       }
       case 'start': {
-        if (p.id !== this.hostId) return;
+        if (p.id !== this.hostId || !this.validMap(msg.map)) return;
         if ([...this.players.values()].some(o => !o.charId)) return;
         this.phase = 'play';
         this.levelStart = this.now() + 600;
         this.events = []; this.keys = new Set();
-        this.map = msg.map | 0;
+        this.map = msg.map;
         this.sel = this.map;
         this.broadcast({ type: 'start', levelStart: this.levelStart, map: this.map, players: this.lobbyMsg().players, events: [] });
         this.broadcast(this.lobbyMsg());
         return;
       }
       case 'st': {
+        if (this.phase !== 'play' || !validState(msg)) return;
         // Positionen: ueber den schnellen (ungeordneten) Kanal, falls vorhanden
         const out = { type: 'st', id: p.id, t: msg.t, s: msg.s };
         for (const o of this.players.values()) if (o !== p) (o.conn.sendFast || o.conn.send)(out);
         return;
       }
       case 'fx':
+        if (this.phase !== 'play' || !validFx(msg.fx)) return;
         this.broadcast({ type: 'fx', id: p.id, fx: msg.fx }, p);
         return;
       case 'ev': {
         const ev = msg.ev;
-        if (!ev || typeof ev !== 'object') return;
+        if (this.phase !== 'play' || !validEvent(ev)) return;
         ev.by = p.id;
         const key = eventKey(ev);
         if (key) {

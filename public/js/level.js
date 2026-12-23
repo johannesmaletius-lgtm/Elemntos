@@ -19,7 +19,7 @@
 //   w  Wasserfall (faellt von hier nach unten)
 
 export const T = {
-  EMPTY: 0, GROUND: 1, STONE: 2, ONEWAY: 3, CRACKED: 4, VINE: 5, THORN_UP: 6, THORN_DOWN: 7, CLOUD: 8,
+  EMPTY: 0, GROUND: 1, STONE: 2, ONEWAY: 3, CRACKED: 4, VINE: 5, THORN_UP: 6, THORN_DOWN: 7, CLOUD: 8, GATE: 9,
 };
 
 export const GEM_ELEMENTS = { '*': 'skill', '1': 'air', '2': 'water', '3': 'earth', '4': 'fire' };
@@ -98,6 +98,7 @@ export class Level {
     this.movers = movers.map((m, id) => this._initMover(m, id));
     // Feuerspeier (Steinkoepfe, die regelmaessig Flammen spucken) und fliegende Geister
     this.spitters = [];
+    this.runes = []; this.gate = null;      // Teamtor (station.js)
     this.hubs = [];
     const ghosts = [];
     for (const o of objects) {
@@ -112,7 +113,12 @@ export class Level {
         this.hubs.push({ x: o.x, y: o.y, r: o.r });
       } else if (o.kind === 'ghost') {
         ghosts.push({ type: 'ghost', x: o.x, y: o.y, range: o.range });
-      } else if (o.kind === 'mummy' || o.kind === 'mummyTall') {
+      } else if (o.kind === 'rune') {
+        this.runes.push({ id: this.runes.length, el: o.el, x: o.x + 0.5, y: o.y + 0.5, lit: false });
+      } else if (o.kind === 'gate') {
+        this.gate = { x: o.x, y: o.y, h: o.h, open: false, t: 0 };
+        for (let k = 0; k < o.h; k++) this.tiles[(o.y + k) * W + o.x] = T.GATE;
+      } else if (o.kind === 'mummy' || o.kind === 'mummyTall' || o.kind === 'beetle') {
         this.enemySpawns.push({ type: o.kind, x: o.x, y: o.y });
       } else if (o.kind === 'decor' && DECOR_CHARS[o.ch]) {
         this.decor.push({ type: DECOR_CHARS[o.ch], x: o.x, y: o.y });
@@ -163,6 +169,14 @@ export class Level {
     }
   }
 
+  openGate() {
+    const g = this.gate;
+    if (!g || g.open) return false;
+    g.open = true; g.t = 0;
+    for (let k = 0; k < g.h; k++) this.set(g.x, g.y + k, T.EMPTY);
+    return true;
+  }
+
   get(tx, ty) {
     if (tx < 0 || tx >= this.w) return T.STONE;   // unsichtbare Wand links/rechts
     if (ty < 0 || ty >= this.h) return T.EMPTY;
@@ -174,7 +188,7 @@ export class Level {
   }
   solid(tx, ty) {
     const t = this.get(tx, ty);
-    return t === T.GROUND || t === T.STONE || t === T.CRACKED || t === T.VINE;
+    return t === T.GROUND || t === T.STONE || t === T.CRACKED || t === T.VINE || t === T.GATE;
   }
   oneway(tx, ty) { const t = this.get(tx, ty); return t === T.ONEWAY || t === T.CLOUD; }
   isUpdraft(tx, ty) {
@@ -252,6 +266,10 @@ export class MapBuilder {
   // Gegner: y = Zeile direkt ueber dem Boden
   mummy(x, y) { return this._obj({ kind: 'mummy', x, y }); }
   mummyTall(x, y) { return this._obj({ kind: 'mummyTall', x, y }); }
+  beetle(x, y) { return this._obj({ kind: 'beetle', x, y }); }
+  // Teamtor: Runen (eine je Element) und das Tor, h Kacheln hoch ab Zeile y
+  rune(x, y, el) { return this._obj({ kind: 'rune', x, y, el }); }
+  gate(x, y, h = 3) { return this._obj({ kind: 'gate', x, y, h }); }
   _obj(o) { if (o.x >= 0 && o.x < this.W && o.y >= 0 && o.y < this.H) this.objects.push(o); return this; }
   // fliegende Geister-Mumie: schwebt zwischen x0 und x1 auf Hoehe y (Fuesse)
   ghost(x, y, x0, x1) { this.objects.push({ kind: 'ghost', x, y, range: [x0, x1] }); return this; }

@@ -19,22 +19,24 @@ export function levelProgress(id) {
   return { done: false, best: null, coins: 0, gems: [], ...(p || {}) };
 }
 
-// Ergebnis eines Laufs eintragen. Gibt die neu gefundenen Kristall-IDs zurueck.
-export function recordRun(id, { finished, time, coins, gemIds }) {
+// Ergebnis eines Laufs eintragen. Kristalle werden schon beim Einsammeln gespeichert
+// (recordGem), darum nennt der Lauf selbst, welche davon neu waren (freshIds).
+export function recordRun(id, { finished, time, coins, gemIds, freshIds = [] }) {
   const db = all();
   const p = levelProgress(id);
   const before = new Set(p.gems);
-  const fresh = (gemIds || []).filter(g => !before.has(g));
+  const fresh = (gemIds || []).filter(g => !before.has(g) || freshIds.includes(g));
   p.gems = [...new Set([...p.gems, ...(gemIds || [])])].sort((a, b) => a - b);
-  let newBest = false;
+  let newBest = false, firstTime = false;
+  const firstDone = !!finished && !p.done;
   if (finished) {
     p.done = true;
-    if (time > 0 && (p.best === null || time < p.best)) { p.best = time; newBest = true; }
+    if (time > 0 && (p.best === null || time < p.best)) { if (p.best === null) firstTime = true; else newBest = true; p.best = time; }
     p.coins = Math.max(p.coins || 0, coins || 0);
   }
   db[id] = p;
   store();
-  return { fresh, newBest };
+  return { fresh, newBest, firstTime, firstDone };
 }
 
 // Kristalle sofort beim Einsammeln merken (falls das Level abgebrochen wird)

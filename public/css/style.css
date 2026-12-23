@@ -256,3 +256,62 @@ h2 { margin: 0 0 10px; font-size: 26px; }
   .join-row input { padding: 5px; font-size: 16px; }
   .res-gems { margin-bottom: 4px; }
 }
+
+/* James' visuelles Element-System: eindeutige Formen auch ohne Farbe. */
+.element-icon { display: inline-block; vertical-align: middle; object-fit: contain; width: 1.25em; height: 1.25em; flex: none; }
+.hud-ability .element-icon { width: 21px; height: 21px; }
+#btn-ability-ico .element-icon { width: 36px; height: 36px; }
+.char-pick .ci .element-icon { width: 27px; height: 27px; }
+.party-member .pm-ico .element-icon, .party-head .element-icon { width: 22px; height: 22px; }
+@media (max-height: 480px) { .char-pick .ci .element-icon { width: 20px; height: 20px; } .party-member .pm-ico .element-icon, .party-head .element-icon { width: 18px; height: 18px; } }
+
+/* ---------- Faehigkeit bereit? (voller Punkt = bereit, offener Ring = laedt) ---------- */
+.meter { --k: calc(var(--fill, 1) * 360deg); flex: none; border-radius: 50%; pointer-events: none; }
+.hud-ability { transition: opacity .12s; }
+.hud-ability .meter { width: 14px; height: 14px; background: #ffe27a; box-shadow: 0 0 8px rgba(255, 226, 122, .9); }
+.hud-ability.wait { opacity: .72; }
+.hud-ability.wait .meter {
+  background: conic-gradient(#fff var(--k), rgba(255,255,255,.3) 0); box-shadow: none;
+  -webkit-mask: radial-gradient(circle, transparent 3.5px, #000 4px); mask: radial-gradient(circle, transparent 3.5px, #000 4px);
+}
+#btn-ability .meter {
+  position: absolute; inset: -9px; background: conic-gradient(#ffe27a var(--k), rgba(255,255,255,.25) 0);
+  -webkit-mask: radial-gradient(closest-side, transparent calc(100% - 5px), #000 calc(100% - 4px)); mask: radial-gradient(closest-side, transparent calc(100% - 5px), #000 calc(100% - 4px));
+}
+#btn-ability.wait #btn-ability-ico { opacity: .4; }
+
+/* ---------- Spielbare Hinweise ---------- */
+#hint {
+  position: absolute; left: 50%; bottom: calc(16px + var(--safe-b)); transform: translate(-50%, 8px); max-width: min(440px, calc(100vw - 40px));
+  display: flex; align-items: center; gap: 10px; padding: 7px 16px 7px 8px; border-radius: 16px;
+  background: rgba(15, 24, 48, .82); color: #fff; font-weight: 800; font-size: 16px; line-height: 1.2; opacity: 0; transition: opacity .25s, transform .25s;
+}
+#hint.show { opacity: 1; transform: translate(-50%, 0); }
+#hint .cap {
+  flex: none; min-width: 34px; height: 34px; padding: 0 10px; border-radius: 9px; background: #fff; color: var(--ink); font-size: 14px;
+  display: flex; align-items: center; justify-content: center; box-shadow: 0 3px 0 #aeb9cf;
+}
+#hint .cap.round { border-radius: 50%; padding: 0; width: 34px; font-size: 20px; }
+.tbtn.call { animation: call 1s ease-in-out infinite; }
+@keyframes call { 50% { box-shadow: 0 5px 0 rgba(0,0,0,.25), 0 0 0 10px rgba(255, 246, 190, .5); } }
+@media (pointer: coarse) and (max-width: 960px) { #hint { max-width: calc(100vw - 480px); font-size: 14px; padding: 6px 12px 6px 6px; } }
+
+/* ---------- Ergebnis: Zeit und Kristalle ---------- */
+.res-stat small { display: block; font-size: 11px; opacity: .7; min-height: 13px; }
+.res-count { font-size: 13px; font-weight: 700; opacity: .75; margin: -2px 0 10px; }
+.btn.tiny.done { background: #ffe27a; color: #3a2100; box-shadow: 0 3px 0 #c9992c; white-space: nowrap; }
+
+/* ---------- Welt-Abschluss ---------- */
+#scr-finale { flex-direction: column; justify-content: space-between; color: #fff; text-align: center; animation: fin 1s .5s both; }
+@keyframes fin { from { opacity: 0; } }
+.fin-top h1 { font-size: clamp(34px, 7vw, 76px); letter-spacing: -1px; line-height: 1; margin-top: 2vh; text-shadow: 0 3px 0 rgba(10, 20, 60, .55), 0 0 40px rgba(180, 230, 255, .6); }
+.fin-top p, .fin-bottom p { margin: 8px 0; font-size: 14px; font-weight: 700; text-shadow: 0 1px 4px rgba(0,0,0,.6); }
+.fin-stats { display: flex; justify-content: center; gap: 34px; font-size: 12px; font-weight: 700; text-shadow: 0 1px 4px rgba(0,0,0,.6); }
+.fin-stats b { display: block; font-size: 26px; }
+.fin-bottom .btn { min-width: 180px; margin-bottom: 8px; }
+@media (max-height: 430px) {
+  .res-count { margin-bottom: 4px; font-size: 12px; }
+  .fin-stats b { font-size: 19px; }
+  .fin-top p, .fin-bottom p { margin: 3px 0; font-size: 12px; }
+}
+@media (prefers-reduced-motion: reduce) { #scr-finale, .tbtn.call { animation: none; } }

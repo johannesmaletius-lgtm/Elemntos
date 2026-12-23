@@ -6,12 +6,26 @@ import { neutralPose, drawRigOutlined } from './rig.js';
 
 export const ENEMY_TYPES = {
   // klein, gedrungen: wie ein Gumba – einmal draufspringen
-  mummy: { rig: 'mummy', w: 0.95, h: 1.05, spriteH: 1.42, speed: 1.45, hp: 1, angrySpeed: 1.45, score: 1 },
+  mummy: { name: 'Mumie', rig: 'mummy', w: 0.95, h: 1.05, spriteH: 1.42, speed: 1.45, hp: 1, angrySpeed: 1.45, score: 1 },
   // gross, schlaksig: zweimal draufspringen, nach dem ersten Treffer wird sie schnell
-  mummyTall: { rig: 'mummy_tall', w: 0.8, h: 2.15, spriteH: 2.75, speed: 1.05, hp: 2, angrySpeed: 2.7, score: 2 },
+  mummyTall: { name: 'Große Mumie', rig: 'mummy_tall', w: 0.8, h: 2.15, spriteH: 2.75, speed: 1.05, hp: 2, angrySpeed: 2.7, score: 2 },
   // Geister-Mumie: schwebt hin und her (auch ueber Abgruende) – einmal draufspringen
-  ghost: { rig: 'mummy', w: 0.95, h: 1.0, spriteH: 1.42, speed: 1.7, hp: 1, angrySpeed: 1.7, score: 1, fly: true },
+  ghost: { name: 'Geist', rig: 'mummy', w: 0.95, h: 1.0, spriteH: 1.42, speed: 1.7, hp: 1, angrySpeed: 1.7, score: 1, fly: true },
+  // Uhrwerkkaefer: oeffnet und schliesst seinen Panzer im Takt. Offen reicht ein Sprung
+  // oder Feuerball, geschlossen prallt beides ab. Stampfer und Dash wirken immer.
+  beetle: { name: 'Uhrwerkkäfer', w: 1.15, h: 0.9, speed: 1.1, hp: 1, angrySpeed: 1.1, score: 1, shell: true },
 };
+
+// Panzer zur gemeinsamen Zeit t: closed, warn (0..1, kuendigt das Schliessen 0,7 s vorher
+// an) und lift (0..1, wie weit die Fluegel offen stehen)
+export const SHELL = { period: 3.4, open: 2.0, warn: 0.7 };
+export function shellAt(e, t) {
+  const u = (((t + e.id * 0.83) % SHELL.period) + SHELL.period) % SHELL.period;
+  const closed = u >= SHELL.open;
+  const warn = closed ? 0 : Math.max(0, (u - (SHELL.open - SHELL.warn)) / SHELL.warn);
+  const lift = closed ? Math.max(0, 1 - (u - SHELL.open) / 0.1) : Math.min(1, u / 0.25);
+  return { closed, warn, lift };
+}
 
 // Laufstrecke einer Mumie aus dem Level bestimmen
 function patrolRange(level, sx, sy, type) {
@@ -102,6 +116,7 @@ const lerp = (a, b, t) => a + (b - a) * t;
 export function enemyPose(e, time, dt) {
   const T = neutralPose();
   const tall = e.type === 'mummyTall';
+  if (e.def.shell) return e.pose;
   if (e.def.fly) return ghostPose(e, time, dt);
   const speed = e.angry ? e.def.angrySpeed : e.def.speed;
   // Schrittphase aus der Position -> Fuesse rutschen nicht
@@ -172,7 +187,61 @@ function ghostPose(e, time, dt) {
   return P;
 }
 
-export function drawEnemy(ctx, e, rig, camX, camY, s, time) {
+// Messingkaefer mit Zahnrad unter den Fluegeln (ohne Rig gezeichnet)
+function drawBeetle(ctx, e, x, y, s, clock) {
+  const { closed, warn, lift } = shellAt(e, clock);
+  const step = e.x * 7, ink = '#2a1c14';
+  ctx.save();
+  if (e.alive) {
+    ctx.fillStyle = 'rgba(20,40,20,0.22)';
+    ctx.beginPath(); ctx.ellipse(x, y - s * 0.02, s * 0.6, s * 0.09, 0, 0, Math.PI * 2); ctx.fill();
+  }
+  ctx.translate(x + (warn > 0 && e.alive ? Math.sin(clock * 60) * s * 0.035 * warn : 0), y);
+  ctx.scale(e.dir * s, s);
+  if (!e.alive) {
+    if (e.deadHow === 'stomp') { ctx.scale(1.25, 0.35); ctx.globalAlpha = Math.max(0, Math.min(1, 1.5 - e.deadT * 2)); }
+    else { ctx.translate(0, -0.4); ctx.rotate(e.spin * e.dir); ctx.translate(0, 0.4); ctx.globalAlpha = Math.max(0, 1 - e.deadT * 0.8); }
+  }
+  ctx.lineJoin = ctx.lineCap = 'round'; ctx.strokeStyle = ink;
+  const shape = (fill, w, path) => { ctx.beginPath(); path(); ctx.fillStyle = fill; ctx.fill(); ctx.lineWidth = w; ctx.stroke(); };
+  // Beine
+  for (let i = 0; i < 3; i++) {
+    const a = Math.sin(step + i * 2.1), lx = -0.3 + i * 0.28;
+    ctx.lineWidth = 0.11; ctx.beginPath(); ctx.moveTo(lx, -0.24); ctx.lineTo(lx + a * 0.1, -0.04 - Math.max(0, Math.cos(step + i * 2.1)) * 0.08); ctx.stroke();
+  }
+  // Kopf mit Auge und Fuehler
+  ctx.lineWidth = 0.05; ctx.beginPath(); ctx.moveTo(0.52, -0.5); ctx.quadraticCurveTo(0.6, -0.82, 0.8, -0.78); ctx.stroke();
+  shape('#8a5a2a', 0.06, () => ctx.ellipse(0.5, -0.34, 0.2, 0.19, 0, 0, Math.PI * 2));
+  ctx.fillStyle = closed ? '#ff6a4a' : '#fff2b0'; ctx.beginPath(); ctx.arc(0.57, -0.38, 0.065, 0, Math.PI * 2); ctx.fill();
+  // Koerper, darin das Uhrwerk
+  shape('#5b3a20', 0.06, () => { ctx.moveTo(-0.55, -0.18); ctx.quadraticCurveTo(-0.5, -0.62, 0, -0.62); ctx.quadraticCurveTo(0.42, -0.62, 0.45, -0.18); ctx.closePath(); });
+  if (lift > 0.05) {
+    const g = ctx.createRadialGradient(-0.03, -0.55, 0, -0.03, -0.55, 0.6);
+    g.addColorStop(0, `rgba(120,235,255,${0.75 * lift})`); g.addColorStop(1, 'rgba(120,235,255,0)');
+    ctx.fillStyle = g; ctx.beginPath(); ctx.arc(-0.03, -0.55, 0.6, 0, Math.PI * 2); ctx.fill();
+    ctx.save(); ctx.translate(-0.03, -0.5); ctx.rotate(clock * 2.5);
+    shape('#e9fbff', 0.04, () => { for (let i = 0; i < 16; i++) { const a = i / 16 * Math.PI * 2, r = i % 4 < 2 ? 0.25 : 0.18; ctx.lineTo(Math.cos(a) * r, Math.sin(a) * r); } ctx.closePath(); });
+    ctx.fillStyle = '#2f7fa8'; ctx.beginPath(); ctx.arc(0, 0, 0.07, 0, Math.PI * 2); ctx.fill();
+    ctx.restore();
+  }
+  // Fluegel: geschlossen eine Kuppel, offen seitlich hochgeklappt
+  for (const side of [-1, 1]) {
+    ctx.save();
+    ctx.translate(-0.05 + side * 0.36 * lift, -0.2 - 0.26 * lift); ctx.rotate(side * lift * 0.6);
+    shape(side < 0 ? '#c98a2c' : '#e8b04a', 0.065, () => { ctx.moveTo(0, 0); ctx.lineTo(0, -0.68); ctx.quadraticCurveTo(side * 0.52, -0.66, side * 0.54, 0); ctx.closePath(); });
+    ctx.fillStyle = 'rgba(255,240,180,0.75)'; ctx.beginPath(); ctx.ellipse(side * 0.2, -0.48, 0.1, 0.05, side * 0.5, 0, Math.PI * 2); ctx.fill();
+    ctx.fillStyle = ink; ctx.beginPath(); ctx.arc(side * 0.36, -0.14, 0.035, 0, Math.PI * 2); ctx.fill();
+    ctx.restore();
+  }
+  ctx.restore();
+}
+
+export function drawEnemy(ctx, e, rig, camX, camY, s, time, clock = time) {
+  if (e.def.shell) {
+    const bx = (e.x - camX) * s;
+    if ((e.alive || e.deadT < 1.6) && bx > -3 * s && bx < ctx.canvas.width + 3 * s) drawBeetle(ctx, e, bx, (e.y + e.dy - camY) * s, s, clock);
+    return;
+  }
   if (!rig) return;
   if (!e.alive && e.deadT > 1.6) return;
   const x = (e.x - camX) * s, y = (e.y + e.dy - camY) * s;

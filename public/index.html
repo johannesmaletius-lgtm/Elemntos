@@ -7,7 +7,7 @@
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <meta name="theme-color" content="#0a7ff5">
-<title>Elementos – Himmelsinseln</title>
+<title>Elementos: Himmelsinseln</title>
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="apple-touch-icon" href="assets/apple-touch-icon.png">
 <link rel="icon" type="image/png" href="assets/icon-192.png">
@@ -24,18 +24,19 @@
   </div>
   <div class="hud-center"><div class="hud-pill" id="hud-time">0:00</div></div>
   <div class="hud-right">
-    <div class="hud-pill hud-ability" id="hud-ability"></div>
+    <div class="hud-pill hud-ability"><span id="hud-ability"></span><i class="meter" id="hud-meter"></i></div>
     <button class="hud-btn" id="btn-pause" aria-label="Pause">❚❚</button>
   </div>
   <div id="toast"></div>
+  <div id="hint" role="status"></div>
 </div>
 
 <!-- Touch-Steuerung -->
 <div id="touch" class="hidden">
   <div id="stick-zone"></div>
   <div id="stick"><div id="stick-knob"></div></div>
-  <div id="stick-hint">◀ gehen &nbsp;·&nbsp; weit ziehen = rennen ▶</div>
-  <button id="btn-ability" class="tbtn"><span id="btn-ability-ico"></span></button>
+  <div id="stick-hint">ziehen: gehen &nbsp;·&nbsp; weit ziehen: rennen</div>
+  <button id="btn-ability" class="tbtn"><i class="meter" id="btn-meter"></i><span id="btn-ability-ico"></span></button>
   <button id="btn-jump" class="tbtn">⤒</button>
 </div>
 
@@ -53,7 +54,7 @@
           autocapitalize="characters" autocorrect="off" spellcheck="false" enterkeyhint="go">
         <button class="btn" id="btn-join" type="submit">Truppe beitreten</button>
       </form>
-      <p class="small" id="title-progress">Bis zu 4 Spieler – lade Freunde per Link oder Code ein.</p>
+      <p class="small" id="title-progress">Bis zu 4 Spieler. Lade Freunde per Link oder Code ein.</p>
       <button class="btn tiny" id="btn-mute">🔊 Ton an</button>
     </div>
   </section>
@@ -76,8 +77,9 @@
 
   <section id="scr-map" class="screen hidden mapscreen">
     <div class="map-top">
-      <button class="btn tiny" id="btn-map-back">◀ Menü</button>
+      <button class="btn tiny" id="btn-map-back">Menü</button>
       <div class="map-title">Welt 1 · Himmelsinseln</div>
+      <button class="btn tiny done hidden" id="btn-map-finale">Welt geschafft</button>
       <div class="hud-pill" id="map-gems"></div>
     </div>
     <div class="map-side" id="map-side">
@@ -90,7 +92,7 @@
       </div>
       <div class="map-party" id="map-party">
         <div class="party-head">
-          <span>Truppe <span class="code" id="party-code"></span></span>
+          <span><img src="assets/visual-pilot/team.svg" class="element-icon" alt="" aria-hidden="true"> Truppe <span class="code" id="party-code"></span></span>
           <button class="btn tiny" id="btn-party-invite">🔗 Einladen</button>
         </div>
         <div class="party-list" id="party-list"></div>
@@ -120,13 +122,27 @@
       <h2 id="res-title">Geschafft!</h2>
       <div class="res-stats" id="res-stats"></div>
       <div class="res-gems" id="res-gems"></div>
+      <div class="res-count" id="res-count"></div>
       <div class="res-players" id="res-players"></div>
       <div class="row">
         <button class="btn" id="btn-res-menu">Zur Karte</button>
         <button class="btn" id="btn-res-again">Nochmal</button>
-        <button class="btn primary" id="btn-res-next">Nächstes Level ▶</button>
+        <button class="btn primary" id="btn-res-finale">Abschluss ansehen</button>
+        <button class="btn primary" id="btn-res-next">Nächstes Level</button>
       </div>
       <p class="small hidden" id="res-wait">Der Gastgeber wählt, wie es weitergeht …</p>
+    </div>
+  </section>
+
+  <section id="scr-finale" class="screen hidden">
+    <div class="fin-top">
+      <h1>Welt 1 geschafft</h1>
+      <p id="fin-sub">Das Himmelstor ist offen.</p>
+    </div>
+    <div class="fin-bottom">
+      <div class="fin-stats" id="fin-stats"></div>
+      <p id="fin-next"></p>
+      <button class="btn primary" id="btn-fin-ok">Zum Ergebnis</button>
     </div>
   </section>
 
